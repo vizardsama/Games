@@ -48,7 +48,7 @@
     }
   }
   /* Kerbau melintas */
-  const cow = { on: false, z: 0, d: 0, s: 1, next: 700 }; const cowM = new T.InstancedMesh(W.GEO.kerbau, W.M.prop, 3); cowM.castShadow = true; cowM.frustumCulled = false; cowM.visible = false; W.scene.add(cowM); const O = new T.Object3D();
+  const cow = { on: false, z: 0, d: 0, s: 1, next: 700 }; const cowM = new T.InstancedMesh(W.GEO.kerbau, W.M.still, 3); cowM.castShadow = true; cowM.frustumCulled = false; cowM.visible = false; W.scene.add(cowM); const O = new T.Object3D();
   function moveCow(dt) {
     const me = Math.cos(car.h) >= 0 ? 1 : -1;
     if (!cow.on) { cow.next -= Math.abs(car.v) * dt; const z = car.z + me * 190, b = C.biome(z / 60); if (cow.next < 0 && ['kampung', 'sawah', 'sawit'].includes(b) && C.townFactor(z) < .05 && !C.bridgeAt(z) && z > 0 && z < C.Z_END) { Object.assign(cow, { on: true, z, s: Math.random() < .5 ? 1 : -1, next: 1100 + Math.random() * 1300, warned: false }); cow.d = -cow.s * 11; cowM.visible = true; toast('Kerbau di hadapan', 'Perlahan atau hon', 2.2); } return; }
@@ -86,7 +86,7 @@
     u.head.emissiveIntensity = lights.night > .3 || fog > .3 ? 3.5 : .4; u.tail.emissiveIntensity = inp.brake ? 3.2 : lights.night > .3 || fog > .3 ? 1.1 : .25;
     const fx = Math.sin(car.h), fz = Math.cos(car.h); W.lamp.position.set(car.x + fx * 2, model.position.y + 1, car.z + fz * 2); W.lamp.target.position.set(car.x + fx * 30, model.position.y - .8 - Math.sin(pitch) * 30, car.z + fz * 30);
   }
-  function snapCam() { camH = car.h; camera(1); }
+  function snapCam() { W.cut(); camH = car.h; camera(1); }
   function camera(dt) {
     const c = W.cam, v = Math.abs(car.v), big = S.car === 'lori' ? 1.35 : 1; camH = wrap(camH + wrap(car.h - camH) * Math.min(1, dt * 4.2)); const y = model.position.y; shake = Math.max(0, shake - dt * 2); const sx = (Math.random() - .5) * shake * .5;
     model.visible = S.set.cam === 0 || mode === 'menu';
@@ -97,6 +97,19 @@
   function menuCam(dt) { // kereta berhenti di tepi jalan, Gunung Kinabalu di belakang
     const c = W.cam, a = Math.sin(t * .06) * .05, y = model.position.y, wide = W.cam.aspect > 1; const h = (wide ? 1.22 : .95) + a; // arah tetap: gunung di sebelah kanan bingkai
     c.position.set(car.x - Math.sin(h) * (wide ? 8.2 : 11), y + 1.75, car.z - Math.cos(h) * (wide ? 8.2 : 11)); const s = wide ? 2.6 : 0; O.position.set(car.x + Math.cos(h) * s, y + (wide ? 1.9 : 3.4), car.z - Math.sin(h) * s); c.lookAt(O.position);
+  }
+
+  /* Zarah: debu, percikan air, asap tayar, ekzos, daun gugur, kelip-kelip */
+  const due = {}; const every = (k, rate, dt) => { due[k] = (due[k] || 0) + rate * dt; let n = Math.min(6, Math.floor(due[k])); due[k] -= Math.floor(due[k]); return n; }, rr = (a, b) => a + Math.random() * (b - a);
+  function emit(dt) {
+    const D = W.dust, v = Math.abs(car.v), fx = Math.sin(car.h), fz = Math.cos(car.h), y = model.position.y, u = model.userData, P = (s, l, h) => [car.x + fz * s + fx * l, y + h, car.z - fx * s + fz * l], go = ([x, Y, z], o) => D.emit({ x, y: Y, z, vx: 0, vy: 0, vz: 0, ...o }), back = -u.len / 2 + .5, side = () => (Math.random() < .5 ? -1 : 1) * (u.wid / 2 - .15);
+    if (car.off && v > 2) for (let i = every('dust', v * 2.6, dt); i--;) go(P(side(), back, .15), { vx: fx * car.v * .25 + rr(-1, 1), vy: rr(.5, 1.7), vz: fz * car.v * .25 + rr(-1, 1), s: .7, grow: 1.9, life: rr(.8, 1.7), a: .34, drag: 1.6, c: [.72, .58, .42] });
+    if (wx.wet > .25 && v > 6) { for (let i = every('spray', v * 3.4 * wx.wet, dt); i--;) go(P(side(), back, .12), { vx: fx * car.v * .45 + rr(-.8, .8), vy: rr(.7, 2.2), vz: fz * car.v * .45 + rr(-.8, .8), s: .35, grow: 2.2, life: rr(.35, .8), a: .3, drag: 2.2, grav: 1.5, c: [.95, .98, 1] }); for (const a of traffic) if (a.on && Math.abs(a.z - car.z) < 90 && Math.random() < dt * 22) { const th = a.m.rotation.y; go([a.m.position.x - Math.sin(th) * a.len * .5, a.m.position.y + .3, a.z - Math.cos(th) * a.len * .5], { vy: 1, s: .8, grow: 2.6, life: .8, a: .24, drag: 1, c: [.95, .98, 1] }); } }
+    const skid = Math.max(0, Math.abs(car.slip) - .7) + (inp.brake && v > 12 ? .6 : 0); if (skid > .1 && !car.off && wx.wet < .4) for (let i = every('skid', 26 * skid, dt); i--;) go(P(side(), back, .1), { vx: rr(-.5, .5), vy: rr(.3, 1), vz: rr(-.5, .5), s: .5, grow: 2.2, life: rr(.6, 1.3), a: .26, c: [.9, .9, .92] });
+    if (v < 14 && mode === 'drive') for (let i = every('ex', inp.gas ? 16 : 5, dt); i--;) go(P(-(u.wid / 2 - .4), -u.len / 2 - .15, .3), { vx: -fx * .8, vy: .35, vz: -fz * .8, s: .14, grow: .7, life: .9, a: inp.gas ? .2 : .1, c: [.7, .7, .74] });
+    const b = C.biome(car.z / 60), cx = W.cam.position; if ((b === 'hutan' || b === 'kampung') && lights.day > .35 && wx.rain < .3) for (let i = every('leaf', 5, dt); i--;) go([cx.x + fx * rr(4, 34) + rr(-12, 12), cx.y + rr(1, 8), cx.z + fz * rr(4, 34) + rr(-12, 12)], { vx: rr(-.6, .6), vy: -.7, vz: rr(-.6, .6), s: rr(.07, .13), life: 5, a: .95, drag: 0, sway: 1.5, c: [[.55, .5, .12], [.35, .55, .16], [.7, .36, .1]][i % 3] });
+    if (lights.night > .6 && b !== 'bandar' && wx.rain < .2) for (let i = every('fly', 7, dt); i--;) { const s = Math.random() < .5 ? -1 : 1, z = car.z + fz * rr(0, 45), d = s * rr(7, 22); go([C.roadX(z) + d, C.ground(d, z) + rr(.5, 2.8), z], { vx: rr(-.3, .3), vy: rr(-.1, .2), vz: rr(-.3, .3), s: .1, life: 5, a: 1, drag: 0, sway: .7, blink: 1, c: [2.6, 3.6, .7] }); }
+    if (fog > .3) for (let i = every('mist', 3 * fog, dt); i--;) { const z = car.z + fz * rr(12, 60), d = rr(-16, 16); go([C.roadX(z) + d, C.roadY(z) + rr(.3, 1.6), z], { vx: rr(.3, 1.1), vy: .06, vz: rr(-.3, .3), s: rr(5, 9), grow: .8, life: 6, a: .09 * fog, drag: 0, c: [1.05, 1.05, 1.05] }); }
   }
 
   /* Pemanduan */
@@ -127,7 +140,7 @@
     if (town) { if (S.job && S.job.to === town.id) return deliver(); return openTown('kerja'); }
     const near = C.TOWNS.reduce((a, b) => Math.abs(b.z - car.z) < Math.abs(a.z - car.z) ? b : a), cost = Math.min(S.money, 45), dir = Math.cos(car.h) >= 0 ? 1 : -1; S.money -= cost; S.fuel = Math.max(S.fuel, sp.tank * .3); S.cond = Math.max(S.cond, 35); if (S.job) S.job.left -= 45; stranded = 0; reset(near.z, dir); W.stream(car.z, dir, true); toast('Ditunda ke ' + near.name, `Kos ${rm(cost)}, termasuk minyak kecemasan`);
   }
-  function reset(z, dir) { traffic.forEach(a => { a.on = false; a.m.visible = false; }); cow.on = false; cowM.visible = false; placeCar(z, dir); W2.len = model.userData.len; W2.wid = model.userData.wid; traffic.slice(0, 8).forEach(a => spawn(a, true)); }
+  function reset(z, dir) { W.dust.reset(); traffic.forEach(a => { a.on = false; a.m.visible = false; }); cow.on = false; cowM.visible = false; placeCar(z, dir); W2.len = model.userData.len; W2.wid = model.userData.wid; traffic.slice(0, 8).forEach(a => spawn(a, true)); }
 
   /* Panel */
   let tab = '', back = null;
@@ -185,7 +198,7 @@
   function openGuide(from) { back = from; panel('Panduan', '', null, '', (k, b) => { for (const [a, c] of [['Memandu', 'W atau anak panah atas untuk minyak, S untuk brek dan undur, A dan D untuk stereng. Pada telefon, guna butang di skrin.'], ['Ikut kiri', 'Macam jalan sebenar. Memotong guna lorong kanan, jadi tengok dulu kalau ada kereta dari depan.'], ['Ambil kerja', 'Berhenti di petak kuning dalam bandar, kemudian tekan Singgah. Hantar sebelum masa habis dan jaga barang.'], ['Lubang', 'Paling teruk antara Ranau dan Lahad Datu. Setiap kelompok ada ruang untuk mengelak, atau perlahankan bawah 25 km/j. Titik coklat pada peta kecil ialah lubang di hadapan.'], ['Kabus', 'Tebal di Kundasang ke Ranau dan di Banjaran Crocker antara Kimanis dan Keningau, lebih-lebih lagi awal pagi, petang dan waktu hujan. Tengok lampu kereta depan.'], ['Bahaya lain', 'Kerbau melintas, lori perlahan dan jalan basah. Tekan H untuk hon.'], ['Kekunci lain', 'C tukar kamera, M buka peta, E singgah, Esc ke menu.']]) b.append(item(a, c)); }, from === 'menu' ? 'Kembali' : 'Jalan'); }
   function openSet(from) {
     back = from; const fill = (k, b) => { const re = () => { b.replaceChildren(); fill(k, b); save(); }, s = S.set, Q = { auto: 'Auto', low: 'Rendah', high: 'Tinggi' };
-      b.append(item('Bunyi', 'Enjin, hujan dan hon', s.sound ? 'Buka' : 'Tutup', () => { s.sound = !s.sound; audio(); re(); }, false, !s.sound), item('Bantuan stereng', 'Kereta ikut selekoh sikit bila stereng dilepaskan', s.assist ? 'Buka' : 'Tutup', () => { s.assist = !s.assist; re(); }, false, !s.assist), item('Kualiti grafik', 'Pilih Rendah kalau telefon terasa berat', Q[s.quality], () => { s.quality = { auto: 'low', low: 'high', high: 'auto' }[s.quality]; W.quality(s.quality); W.stream(car.z, 1, true); re(); }));
+      b.append(item('Bunyi', 'Enjin, hujan dan hon', s.sound ? 'Buka' : 'Tutup', () => { s.sound = !s.sound; audio(); re(); }, false, !s.sound), item('Bantuan stereng', 'Kereta ikut selekoh sikit bila stereng dilepaskan', s.assist ? 'Buka' : 'Tutup', () => { s.assist = !s.assist; re(); }, false, !s.assist), item('Motion blur', 'Kabur pergerakan waktu laju', s.blur ? 'Buka' : 'Tutup', () => { s.blur = !s.blur; re(); }, false, !s.blur), item('Kualiti grafik', 'Pilih Rendah kalau telefon terasa berat', Q[s.quality], () => { s.quality = { auto: 'low', low: 'high', high: 'auto' }[s.quality]; W.quality(s.quality); W.stream(car.z, 1, true); re(); }));
       let sure = false; b.append(item('Mula semula', 'Padam duit, kenderaan dan kemajuan', 'Padam', e => { if (!sure) { sure = true; e.target.textContent = 'Betul, padam'; return; } const set = S.set; S = C.normalize({ set }); offers = {}; useCar(); toMenu(); $('panel').hidden = true; try { localStorage.setItem(C.KEY, JSON.stringify(S)); } catch (_) { } }, false, true)); };
     panel('Tetapan', '', null, '', fill, from === 'menu' ? 'Kembali' : 'Jalan');
   }
@@ -223,10 +236,10 @@
   function frame(now) {
     requestAnimationFrame(frame); const raw = Math.min(.25, (now - last) / 1000), dt = Math.min(.1, raw); last = now;
     if (mode === 'drive') { acc += dt; let n = 0; while (acc >= STEP && n++ < 8 && mode === 'drive') { drive(STEP); acc -= STEP; } if (acc > STEP) acc = 0; pose(dt); camera(dt); W.stream(car.z, Math.cos(car.h) >= 0 ? 1 : -1); hud(); if ((aT += dt) > .06) { aT = 0; ahead(); }
-      if (S.set.quality === 'auto') { if (raw > .03) slow += raw; else slow = Math.max(0, slow - raw * .5); if (slow > 2.5 && W.ratio > .7) { slow = 0; W.setRatio(Math.max(.7, W.ratio * .8)); } } }
+      if (S.set.quality === 'auto') { if (raw > .03) slow += raw; else slow = Math.max(0, slow - raw * .5); if (slow > 2.5 && W.ratio > .7) { slow = 0; W.setRatio(Math.max(.7, W.ratio * .8)); } else if (slow > 2.5 && W.ease()) slow = 0; } }
     else if (mode === 'menu') { t += dt; menuCam(dt); }
-    if (mode !== 'panel') weather(mode === 'menu' ? Math.min(dt, .02) : dt); engine(); if (toastT > 0 && (toastT -= dt) <= 0) $('toast').style.opacity = 0; W.render();
+    if (mode !== 'panel') weather(mode === 'menu' ? Math.min(dt, .02) : dt); engine(); if (toastT > 0 && (toastT -= dt) <= 0) $('toast').style.opacity = 0; if (mode !== 'panel') { emit(dt); W.dust.step(dt, t); } W.render(dt, model, S.set.blur && mode === 'drive');
   }
   W.quality(S.set.quality); useCar(); toMenu(); requestAnimationFrame(frame);
-  if (location.hash === '#ujian') window.__g = { get S() { return S; }, get car() { return car; }, get fog() { return fog; }, set fog(v) { fog = v; }, setRoute(r) { setRoute(r); S.route = r; }, get mode() { return mode; }, inp, wx, traffic, cow, W, C, tick(s) { for (let i = 0; i < s * 60 && mode === 'drive'; i++) drive(STEP); pose(0); snapCam(); W.stream(car.z, Math.cos(car.h) >= 0 ? 1 : -1, true); }, go(z, dir, min) { if (min != null) S.minutes = min; reset(z, dir || 1); W.stream(z, dir || 1, true); } };
+  if (location.hash === '#ujian') window.__g = { get S() { return S; }, get car() { return car; }, get lights() { return lights; }, get model() { return model; }, get fog() { return fog; }, set fog(v) { fog = v; }, setRoute(r) { setRoute(r); S.route = r; }, get mode() { return mode; }, inp, wx, traffic, cow, W, C, tick(s) { for (let i = 0; i < s * 60 && mode === 'drive'; i++) drive(STEP); pose(0); snapCam(); W.stream(car.z, Math.cos(car.h) >= 0 ? 1 : -1, true); }, go(z, dir, min) { if (min != null) S.minutes = min; reset(z, dir || 1); W.stream(z, dir || 1, true); } };
 })();

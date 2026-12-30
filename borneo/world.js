@@ -1,38 +1,52 @@
 /* Jalan Raya Borneo: dunia 3D (three.js). Semua geometri dan tekstur dijana dalam kod. */
 (function (root) {
   'use strict';
-  const T = THREE, C = root.Core, { clamp, lerp, smooth, hash } = C;
+  const T = THREE, C = root.Core, FX = root.FX, { clamp, lerp, smooth, hash } = C;
   const col = h => new T.Color(h).convertSRGBToLinear();
   const dummy = new T.Object3D(), tmpC = new T.Color();
 
   // three.js mencampur kabus selepas tone mapping, jadi warnanya lari daripada langit. Pindahkan ke sebelum.
   for (const k of ['lambert', 'standard', 'basic']) { const L = T.ShaderLib[k === 'standard' ? 'physical' : k], f = '#include <fog_fragment>', m = '#include <tonemapping_fragment>'; for (const q of [L, T.ShaderLib[k]]) if (q.fragmentShader.indexOf(f) > q.fragmentShader.indexOf(m)) q.fragmentShader = q.fragmentShader.replace(f, '').replace(m, f + '\n' + m); }
 
-  // Gabung beberapa bentuk jadi satu geometri berwarna.
+  // Gabung beberapa bentuk jadi satu geometri berwarna. Bentuk bulat dapat normal licin; uv bukan daun menunjuk ke sudut legap tekstur daun.
   function merge(parts) {
-    const P = [], N = [], K = [];
+    const P = [], N = [], K = [], U = [], v = new T.Vector3();
     for (const [g0, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0] of parts) {
-      const g = g0.index ? g0.toNonIndexed() : g0.clone();
+      const tag = g0.userData, g = g0.index ? g0.toNonIndexed() : g0.clone();
       dummy.position.set(x, y, z); dummy.rotation.set(rx, ry, rz); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); g.applyMatrix4(dummy.matrix); g.computeVertexNormals();
-      const c = col(color), n = g.attributes.position.count; P.push(...g.attributes.position.array); N.push(...g.attributes.normal.array); for (let i = 0; i < n; i++) K.push(c.r, c.g, c.b);
+      const c = col(color), p = g.attributes.position, nr = g.attributes.normal, sh = g.attributes.shade;
+      for (let i = 0; i < p.count; i++) { P.push(p.getX(i), p.getY(i), p.getZ(i)); if (tag.round) { v.set(p.getX(i) - x, p.getY(i) - y, p.getZ(i) - z).normalize(); N.push(v.x, v.y, v.z); } else N.push(nr.getX(i), nr.getY(i), nr.getZ(i)); const k = sh ? sh.getX(i) : 1; K.push(c.r * k, c.g * k, c.b * k); if (tag.card) U.push(g.attributes.uv.getX(i), g.attributes.uv.getY(i)); else U.push(.04, .04); }
     }
-    const r = new T.BufferGeometry(); r.setAttribute('position', new T.Float32BufferAttribute(P, 3)); r.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); r.setAttribute('color', new T.Float32BufferAttribute(K, 3)); return r;
+    const r = new T.BufferGeometry(); r.setAttribute('position', new T.Float32BufferAttribute(P, 3)); r.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); r.setAttribute('color', new T.Float32BufferAttribute(K, 3)); r.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); return r;
   }
-  const box = (w, h, d) => new T.BoxGeometry(w, h, d), cyl = (a, b, h, n = 7) => new T.CylinderGeometry(a, b, h, n), cone = (r, h, n = 7) => new T.ConeGeometry(r, h, n), blob = (r, d = 0) => new T.IcosahedronGeometry(r, d);
+  const box = (w, h, d) => new T.BoxGeometry(w, h, d), cyl = (a, b, h, n = 9) => new T.CylinderGeometry(a, b, h, n), cone = (r, h, n = 9) => new T.ConeGeometry(r, h, n);
+  function blob(r, d = 0, k = .3) { // bola yang dilekuk dengan noise prosedur
+    const g = new T.IcosahedronGeometry(r, d), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i) / r, y = p.getY(i) / r, z = p.getZ(i) / r, q = 1 + (C.noise(x * 2.3 + 9 + y, z * 2.3 + 5 + y * 1.7) - .5) * k; p.setXYZ(i, p.getX(i) * q, p.getY(i) * q, p.getZ(i) * q); } g.userData.round = true; return g;
+  }
+  function cards(r, n, size, seed) { // kad daun di permukaan silara
+    const P = [], U = [], S = [], v = new T.Vector3(), a = new T.Vector3(), b = new T.Vector3(), o = [[-1, -1, .125, 0], [1, -1, 1, 0], [1, 1, 1, 1], [-1, -1, .125, 0], [1, 1, 1, 1], [-1, 1, .125, 1]];
+    for (let i = 0; i < n; i++) { const y = 1 - (i + .5) / n * 1.75, q = Math.sqrt(Math.max(0, 1 - y * y)), t = i * 2.399963 + seed; v.set(Math.cos(t) * q, y, Math.sin(t) * q); a.set(hash(i, seed) - .5, hash(i, seed + 2) - .5, hash(i, seed + 4) - .5).cross(v).normalize(); b.copy(v).cross(a).normalize().addScaledVector(v, .55).normalize(); const s = size * (.75 + hash(i, seed + 6) * .5), k = .72 + .34 * (y * .5 + .5) + (hash(i, seed + 8) - .5) * .25; for (const [e, f, u, w] of o) { P.push(v.x * r * .93 + (a.x * e + b.x * f) * s, v.y * r * .93 + (a.y * e + b.y * f) * s, v.z * r * .93 + (a.z * e + b.z * f) * s); U.push(u, w); S.push(k); } }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); g.setAttribute('shade', new T.Float32BufferAttribute(S, 1)); g.userData.round = g.userData.card = true; return g;
+  }
+  const canopy = (list, n, size) => list.flatMap(([r, c, x, y, z], i) => [[blob(r * .86, 1), '#1d4424', x, y, z], [cards(r, n, r * size, i * 3 + r), c, x, y, z]]);
   function frond(len, w, droop) { // pelepah melengkung
     const g = new T.PlaneGeometry(w, len, 1, 3); g.translate(0, len / 2, 0); g.rotateX(Math.PI / 2 - .5); const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) { const q = Math.hypot(p.getZ(i), p.getY(i)) / len; p.setY(i, p.getY(i) - q * q * droop); if (q > .8) p.setX(i, p.getX(i) * .2); } return g;
   }
   function fronds(n, len, w, droop, color, y) { const a = []; for (let i = 0; i < n; i++) a.push([frond(len * (i % 2 ? 1 : .85), w, droop * (i % 2 ? 1 : .55)), i % 2 ? color[0] : color[1], 0, y, 0, 0, i / n * Math.PI * 2, 0]); return a; }
+  const T1 = [[3, '#3c7d3a', 0, 8.6, 0], [2.2, '#4d9345', 1.8, 7.3, .9], [2.1, '#337034', -1.6, 7.6, -1], [1.7, '#458a40', .3, 7, -1.9]], T2 = [[3.9, '#35763a', 0, 16.4, 0], [3, '#468943', 2.8, 14.8, .6], [2.8, '#2b6232', -2.5, 15, -1.4], [2.3, '#3f8140', .4, 13.8, 2.4]];
+  const far = l => l.slice(0, 3).map(([r, c, x, y, z]) => [blob(r, 1), c, x, y, z]);
   const GEO = {
-    pokok: merge([[cyl(.25, .45, 7), '#6a5642', 0, 3.5], [blob(3, 1), '#2f6b35', 0, 8.6], [blob(2.2, 1), '#3f8040', 1.7, 7.4, .8], [blob(2.1, 1), '#275c30', -1.5, 7.7, -.9]]),
-    rimba: merge([[cyl(.35, .7, 15), '#8a7a66', 0, 7.5], [blob(3.9, 1), '#2b6334', 0, 16.4], [blob(3, 1), '#3b7a3c', 2.6, 14.9, .5], [blob(2.8, 1), '#22532d', -2.3, 15, -1.2]]),
+    pokok: merge([[cyl(.2, .46, 7.4), '#6a5642', 0, 3.6], [cyl(.08, .16, 3, 6), '#6a5642', .9, 5.9, .4, .3, 0, -.75], [cyl(.08, .16, 3, 6), '#6a5642', -.8, 6, -.5, -.3, 0, .7], ...canopy(T1, 17, .5)]),
+    rimba: merge([[cyl(.32, .62, 15), '#8a7a66', 0, 7.5], ...[0, 1.26, 2.5, 3.8, 5].map(a => [box(.14, 3.2, 1.5), '#7c6d5a', Math.sin(a) * .7, 1.1, Math.cos(a) * .7, .32 * Math.cos(a), a, 0]), [cyl(.12, .22, 5, 6), '#8a7a66', 1.4, 13, .2, 0, 0, -.7], [cyl(.12, .22, 5, 6), '#8a7a66', -1.3, 13.2, -.7, 0, 0, .7], ...canopy(T2, 18, .5)]),
+    pokokJauh: merge([[cyl(.25, .45, 7, 5), '#6a5642', 0, 3.5], ...far(T1)]), rimbaJauh: merge([[cyl(.35, .7, 15, 5), '#8a7a66', 0, 7.5], ...far(T2)]),
     pain: merge([[cyl(.16, .32, 4), '#5d4836', 0, 2], [cone(2.1, 4), '#2a5a41', 0, 4.4], [cone(1.6, 3.5), '#326749', 0, 6.6], [cone(1, 3), '#3b7553', 0, 8.7]]),
-    semak: merge([[blob(1.3), '#4d8a3f', 0, .6], [blob(1), '#5f9a48', 1.1, .45, .4], [blob(.9), '#3f7838', -.9, .4, -.5]]),
+    semak: merge([[blob(1, 1), '#24502a', 0, .5], [cards(1.25, 16, .6, 2), '#559845', 0, .65], [cards(.95, 10, .5, 5), '#68a74e', 1.1, .45, .4], [cards(.9, 10, .5, 8), '#47863d', -.9, .4, -.5]]),
+    batu: merge([[blob(.7, 1, .9), '#83807a', 0, .15], [blob(.4, 1, .9), '#94908a', .7, .08, .3], [blob(.3, 1, .9), '#75726c', -.5, .05, .55]]),
     kelapa: merge([[cyl(.16, .3, 9, 6), '#8d7a63', 0, 4.5], ...fronds(9, 3.9, .95, 2.6, ['#5b9440', '#74ab4b'], 8.8)]),
-    sawit: merge([[cyl(.5, .6, 4.4, 7), '#5c4a38', 0, 2.2], [blob(.9), '#8a3c1e', 0, 4.3], ...fronds(12, 4.6, 1.05, 2.9, ['#36702f', '#4b8a3a'], 4.3)]),
+    sawit: merge([[cyl(.5, .6, 4.4, 7), '#5c4a38', 0, 2.2], [blob(.9), '#5e3f28', 0, 4.3], ...fronds(12, 4.6, 1.05, 2.9, ['#36702f', '#4b8a3a'], 4.3)]),
     pisang: merge([[cyl(.14, .22, 2.4, 5), '#9aa65a', 0, 1.2], ...fronds(6, 2.4, .85, 1.1, ['#6fae45', '#83c052'], 2.3)]),
-    rumah: merge([[box(8, 3, 6.4), '#d9c7a1', 0, 3.4], [box(8.6, .3, 7), '#7a5a3c', 0, 1.8], ...[-3.6, 0, 3.6].flatMap(x => [-2.8, 2.8].map(z => [cyl(.16, .16, 1.9, 5), '#6b513a', x, .8, z])), [cyl(.1, 5.7, 2.5, 4), '#a5452f', 0, 6.1, 0, 0, Math.PI / 4], [box(1.2, 2, .1), '#4b6f78', -1.5, 3.1, 3.25], [box(1.4, 1, .1), '#3b5560', 1.8, 3.6, 3.25], [box(2, .2, 2.4), '#7a5a3c', -1.5, 1.2, 4]]),
+    rumah: merge([[box(8, 3, 6.4), '#d9c7a1', 0, 3.4], [box(8.6, .3, 7), '#7a5a3c', 0, 1.8], ...[-3.6, 0, 3.6].flatMap(x => [-2.8, 2.8].map(z => [cyl(.16, .16, 1.9, 5), '#6b513a', x, .8, z])), [cyl(.1, 5.7, 2.5, 4), '#a5452f', 0, 6.1, 0, 0, Math.PI / 4], [box(1.2, 2, .1), '#4b6f78', -1.5, 3.1, 3.25], [box(1.4, 1, .1), '#3b5560', 1.8, 3.6, 3.25], ...[1.05, 1.8, 2.55].map(x => [box(.07, 1.1, .14), '#efe6cf', x, 3.6, 3.28]), [box(1.7, .08, .2), '#efe6cf', 1.8, 3.05, 3.3], ...[.25, .55, .85, 1.15].map((y, i) => [box(1.3, .1, .32), '#7a5a3c', -1.5, y, 5.7 - i * .32]), ...[-2.4, -.6].map(x => [box(.08, 1, .08), '#7a5a3c', x, 1.8, 5.1]), [box(1.9, .07, .08), '#7a5a3c', -1.5, 2.3, 5.1], ...[-3.9, 3.9].map(x => [box(.1, 3, .1), '#efe6cf', x, 3.4, 3.25]), [box(2, .2, 2.4), '#7a5a3c', -1.5, 1.2, 4]]),
     gerai: merge([[box(5, 1, 2), '#9b6b3e', 0, .8], ...[-2.3, 2.3].flatMap(x => [-1, 1].map(z => [cyl(.07, .07, 3, 5), '#6b513a', x, 1.5, z])), [box(5.6, .14, 3), '#e8b52a', 0, 3, 0, .12], ...[-1.8, -.6, .6, 1.8].map((x, i) => [blob(.5), ['#7fc04a', '#e8542f', '#f4f0df', '#b7d85a'][i], x, 1.5, .2])]),
     kubis: merge([[blob(.42), '#8fc46a', 0, .2], [blob(.3), '#b9dc8d', 0, .4]]),
     kerbau: merge([[box(.95, 1.05, 2.1), '#4b4541', 0, 1.15], [box(.6, .6, .8), '#544d48', 0, 1.35, 1.35], [cyl(.05, .1, .8, 5), '#cfc4ae', .45, 1.65, 1.3, 0, 0, -1.1], [cyl(.05, .1, .8, 5), '#cfc4ae', -.45, 1.65, 1.3, 0, 0, 1.1], ...[-.3, .3].flatMap(x => [-.75, .75].map(z => [box(.22, .75, .24), '#3a3532', x, .37, z]))])
@@ -65,7 +79,7 @@
 
   /* Kenderaan */
   function carModel(kind, paint) {
-    const g = new T.Group(), body = new T.MeshStandardMaterial({ color: col(paint), roughness: .35, metalness: .25 }), glass = new T.MeshStandardMaterial({ color: col('#1a2a33'), roughness: .12, metalness: .5 }), dark = new T.MeshStandardMaterial({ color: col('#22262a'), roughness: .9 }), steel = new T.MeshStandardMaterial({ color: col('#c9ced2'), roughness: .4, metalness: .6 });
+    const g = new T.Group(), body = new T.MeshPhysicalMaterial({ color: col(paint), roughness: .42, metalness: .35, clearcoat: 1, clearcoatRoughness: .06 }), glass = new T.MeshStandardMaterial({ color: col('#1a2a33'), roughness: .05, metalness: .75 }), dark = new T.MeshStandardMaterial({ color: col('#22262a'), roughness: .9 }), steel = new T.MeshStandardMaterial({ color: col('#c9ced2'), roughness: .4, metalness: .6 });
     const head = new T.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff2cc, emissiveIntensity: .3 }), tail = new T.MeshStandardMaterial({ color: col('#a01515'), emissive: 0xff1a10, emissiveIntensity: .25 });
     const add = (geo, m, x, y, z, rx = 0) => { const q = new T.Mesh(geo, m); q.position.set(x, y, z); q.rotation.x = rx; q.castShadow = true; g.add(q); return q; };
     // Siluet sisi: titik [z, y], diekstrud ikut lebar.
@@ -78,64 +92,93 @@
     if (kind === 'lori') { side([[f - 1.7, .6], [f, .6], [f, 1.25], [f - .2, 2.2], [f - 1.7, 2.25]], S.w - .05, body); add(box(S.w - .3, .7, .06), glass, 0, 1.75, f - .03, -.2); add(box(S.w + .02, .5, .7), glass, 0, 1.75, f - .85); add(box(S.w - .5, .25, S.l - .6), dark, 0, .7, -.2); add(box(S.w + .1, 1.5, S.l - 2), steel, 0, 1.75, b + (S.l - 2) / 2); add(box(S.w + .14, .22, S.l - 2), body, 0, 1.2, b + (S.l - 2) / 2); }
     if (kind === 'bas') { side([[b, .5], [f, .5], [f, 1.2], [f - .3, 3], [b, 3]], S.w, body); add(box(S.w + .04, .95, S.l - 1.2), glass, 0, 2.15, -.2); add(box(S.w - .3, 1.2, .08), glass, 0, 2.05, f - .06, -.15); }
     if (kind === 'motor') { add(box(.22, .4, 1.1), body, 0, .7, 0); add(box(.3, .12, .6), dark, 0, .95, -.25); add(box(.42, .62, .28), new T.MeshStandardMaterial({ color: col('#d9d2c2') }), 0, 1.3, -.2, .15); add(new T.SphereGeometry(.17, 10, 8), new T.MeshStandardMaterial({ color: col('#e8b52a') }), 0, 1.78, -.12); add(box(.6, .06, .06), dark, 0, 1.1, .5); }
-    const wheels = [], wg = cyl(S.r, S.r, kind === 'motor' ? .12 : .24, 16); wg.rotateZ(Math.PI / 2); const hub = cyl(S.r * .55, S.r * .55, kind === 'motor' ? .13 : .26, 8); hub.rotateZ(Math.PI / 2);
-    for (const sx of kind === 'motor' ? [0] : [-1, 1]) for (const sz of [-1, 1]) { const p = new T.Group(), s = new T.Group(); s.add(new T.Mesh(wg, dark), new T.Mesh(hub, steel)); s.children[0].castShadow = true; p.add(s); p.position.set(sx * (S.w / 2 - .1), S.r, sz * S.wb); g.add(p); wheels.push({ pivot: p, spin: s, front: sz > 0 }); }
+    const nm = (w, h, d, m, x, y, z, rx) => add(box(w, h, d), m, x, y, z, rx), W2 = S.w / 2;
+    if (kind !== 'motor') { // butiran: bampar, gril, cermin sisi, pemegang pintu, ekzos, alur pintu
+      nm(S.w + .06, .2, .16, dark, 0, S.r + .12, f + .05); nm(S.w + .06, .2, .16, dark, 0, S.r + .12, b - .03); nm(S.w - .9, .16, .05, dark, 0, S.r + .38, f + .05); for (let i = 0; i < 3; i++) nm(S.w - 1, .02, .07, steel, 0, S.r + .33 + i * .05, f + .06);
+      const my = { sedan: 1.02, van: 1.25, pikap: 1.25, lori: 1.75, bas: 1.9 }[kind], mz = { sedan: f - 1.5, van: f - .75, pikap: f - 1.55, lori: f - .3, bas: f - .3 }[kind]; for (const q of [-1, 1]) { nm(.2, .15, .12, body, q * (W2 + .13), my, mz); nm(.16, .11, .02, steel, q * (W2 + .13), my, mz - .07); }
+      const ex = cyl(.045, .045, .3, 10); ex.rotateX(Math.PI / 2); add(ex, steel, W2 - .4, S.r - .02, b - .1);
+      if (kind === 'sedan') for (const q of [-1, 1]) { for (const z of [.55, -.45]) nm(.015, .5, .02, dark, q * (W2 + .002), .7, z); for (const z of [.3, -.7]) nm(.03, .035, .16, steel, q * (W2 + .012), .83, z); nm(.02, .06, S.l - 1.1, dark, q * (W2 + .004), .6, 0); nm(.04, .5, .06, body, q * (W2 - .16), 1.2, -.28); }
+      for (const q of [-.4, .4]) nm(.5, .02, .025, dark, q, { sedan: 1.03, van: 1.13, pikap: 1.24, lori: 1.42, bas: 1.5 }[kind], { sedan: f - 1.36, van: f - .42, pikap: f - 1.42, lori: f + .06, bas: f + .02 }[kind]);
+      if (kind === 'sedan') { const an = cyl(.008, .012, .7, 5); add(an, dark, .6, 1.72, -1, -.35); }
+      if (kind === 'lori') { for (const z of [-2.6, -1.6, -.6, .4]) for (const q of [-1, 1]) nm(.05, 1.5, .08, dark, q * (W2 + .06), 1.75, z); nm(1.9, .06, .06, dark, 0, 2.52, b + .05); }
+    }
+    const wheels = [], ww = kind === 'motor' ? .12 : .24, wg = new T.TorusGeometry(S.r * .8, S.r * .2, 8, 22); wg.scale(1, 1, ww / (S.r * .4)); wg.rotateY(Math.PI / 2); const rim = cyl(S.r * .66, S.r * .66, ww * .55, 18); rim.rotateZ(Math.PI / 2); const spoke = box(ww * .7, S.r * 1.2, S.r * .15);
+    for (const sx of kind === 'motor' ? [0] : [-1, 1]) for (const sz of [-1, 1]) { const p = new T.Group(), s = new T.Group(); s.add(new T.Mesh(wg, dark), new T.Mesh(rim, dark)); for (let i = 0; i < 5; i++) { const q = new T.Mesh(spoke, steel); q.rotation.x = i * Math.PI / 5; s.add(q); } s.children[0].castShadow = true; p.add(s); p.position.set(sx * (S.w / 2 - .1), S.r, sz * S.wb); g.add(p); wheels.push({ pivot: p, spin: s, front: sz > 0 }); }
     const ly = { sedan: .72, van: .78, pikap: .95, lori: .95, bas: .9, motor: 1 }[kind];
     for (const s of kind === 'motor' ? [0] : [-1, 1]) { add(box(.34, .15, .06), head, s * (S.w / 2 - .28), ly, f + .06); add(box(.34, .17, .06), tail, s * (S.w / 2 - .26), ly + .04, b - .07); }
     if (kind !== 'motor') { const pl = add(box(.6, .16, .04), dark, 0, .55, b - .08); pl.castShadow = false; }
     g.userData = { wheels, head, tail, r: S.r, len: S.l, wid: S.w }; return g;
   }
 
+  const glowTex = (w, h, draw) => canvasTex(w, h, g => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); draw(g); });
+  const shopGlow = i => glowTex(512, 512, g => { for (const x of [50, 200, 350]) if (hash(i, x) > .45) { g.fillStyle = '#ffd08a'; g.fillRect(x + 6, 54, 46, 108); g.fillRect(x + 60, 54, 46, 108); } g.fillStyle = '#3a3a3a'; g.fillRect(0, 214, 512, 86); g.fillStyle = '#ffe9c0'; g.font = font(56); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(NAMES[i], 256, 262, 472); if (hash(i, 9) > .3) { g.fillStyle = '#ffc36b'; g.fillRect(44, 338, 200, 174); } });
+  const towerGlow = glowTex(256, 512, g => { for (let y = 10; y < 512; y += 25) for (let x = 8; x < 256; x += 31) if (hash(x, y) > .6) { g.fillStyle = hash(y, x) > .5 ? '#ffd595' : '#cfe4ff'; g.fillRect(x, y, 24, 17); } });
+  function tuftGeo() { const P = [], K = [], N = [], U = []; for (let i = 0; i < 11; i++) { const a = i * 2.4, r = hash(i, 3) * .3, x = Math.cos(a) * r, z = Math.sin(a) * r, h = .3 + hash(i, 5) * .42, w = .022 + hash(i, 6) * .014, b = .12 + hash(i, 7) * .2, c = Math.cos(a), s = Math.sin(a); const L = [x - s * w, 0, z + c * w], R = [x + s * w, 0, z - c * w], M1 = [x - s * w * .7 + c * b * .35, h * .6, z + c * w * .7 + s * b * .35], M2 = [x + s * w * .7 + c * b * .35, h * .6, z - c * w * .7 + s * b * .35], E = [x + c * b, h, z + s * b]; for (const [q, k] of [[L, .35], [R, .35], [M2, .85], [L, .35], [M2, .85], [M1, .85], [M1, .85], [M2, .85], [E, 1.25]]) { P.push(...q); K.push(k, k, k); N.push(c * .25, .97, s * .25); U.push(.04, .04); } } const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); g.setAttribute('color', new T.Float32BufferAttribute(K, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); return g; }
+
   function create(canvas) {
+    FX.softShadows();
     const R = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    R.outputEncoding = T.sRGBEncoding; R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.14; R.shadowMap.type = T.PCFSoftShadowMap;
+    R.outputEncoding = T.sRGBEncoding; R.toneMapping = T.ACESFilmicToneMapping; R.shadowMap.type = T.PCFSoftShadowMap;
     const scene = new T.Scene(), cam = new T.PerspectiveCamera(60, 1, .3, 9000); scene.fog = new T.Fog(0xbfd6e6, 120, 1300); scene.add(cam);
     const hemi = new T.HemisphereLight(0xcfe6ff, 0x5b6b3d, .8), sun = new T.DirectionalLight(0xfff0d0, 2.4); scene.add(hemi, sun, sun.target);
-    sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 400 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .06;
+    sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 400 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .1;
     const lamp = new T.SpotLight(0xfff0cc, 0, 110, .5, .6, 1); scene.add(lamp, lamp.target);
 
     // Langit
-    const skyU = { top: { value: new T.Color() }, hor: { value: new T.Color() }, sunD: { value: new T.Vector3(0, 1, 0) }, sunC: { value: new T.Color() }, cloud: { value: .3 }, cc: { value: new T.Color() }, haze: { value: 0 }, star: { value: 0 }, time: { value: 0 } };
+    const skyU = { top: { value: new T.Color() }, hor: { value: new T.Color() }, sunD: { value: new T.Vector3(0, 1, 0) }, sunC: { value: new T.Color() }, cloud: { value: .3 }, cc: { value: new T.Color() }, haze: { value: 0 }, gnd: { value: new T.Color() }, star: { value: 0 }, time: { value: 0 } };
     const sky = new T.Mesh(new T.SphereGeometry(7000, 32, 20), new T.ShaderMaterial({
       side: T.BackSide, depthWrite: false, uniforms: skyU, vertexShader: 'varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: `varying vec3 d;uniform vec3 top,hor,sunD,sunC,cc;uniform float cloud,star,time,haze;
+      fragmentShader: `varying vec3 d;uniform vec3 top,hor,sunD,sunC,cc,gnd;uniform float cloud,star,time,haze;
       float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
       float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
       float fb(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*n(p);p=p*2.03+7.;a*=.5;}return s;}
       void main(){vec3 v=normalize(d);float y=max(v.y,0.);vec3 c=mix(hor,top,pow(y,.48));float s=max(dot(v,sunD),0.);
-      c+=sunC*(pow(s,900.)*3.+pow(s,24.)*.28+pow(s,5.)*.12);
+      c+=sunC*(pow(s,1400.)*14.+pow(s,24.)*.28+pow(s,5.)*.12);
       if(v.y>.01){vec2 p=v.xz/(v.y+.12)*1.5+time*.004;float q=fb(p),e=fb(p+sunD.xz*.12);float a=smoothstep(.72-cloud*.45,.98-cloud*.4,q)*smoothstep(.01,.16,v.y);vec3 k=cc*(1.05-.55*smoothstep(.45,.9,e))+sunC*pow(s,6.)*.25;c=mix(c,k,a*.92);
       if(star>0.){vec2 g=floor(v.xz/(v.y+.3)*260.);c+=vec3(step(.9975,h(g))*star*(1.-a));}}
+      #ifdef ENVSKY
+      c=mix(c,gnd,smoothstep(.02,-.12,v.y));
+      #endif
       c=mix(c,hor,clamp(haze*1.25-y*.25,0.,1.));
       gl_FragColor=vec4(c,1.);
       #include <tonemapping_fragment>
       #include <encodings_fragment>
       }` })); sky.frustumCulled = false; sky.renderOrder = -2; scene.add(sky);
 
+    // Langit HDR prosedur dipanggang jadi peta persekitaran (PMREM) untuk cahaya dan pantulan PBR.
+    const envScene = new T.Scene(), envMat = sky.material.clone(); envMat.uniforms = skyU; envMat.defines = { ENVSKY: 1 }; const envSky = new T.Mesh(new T.SphereGeometry(50, 32, 20), envMat); envScene.add(envSky); const pmrem = new T.PMREMGenerator(R); let envRT = null, envKey = null;
+    function environment(hour, w, fog) { const k = [hour, w.cloud * 3, w.rain * 2, fog * 2]; if (envKey && k.every((v, i) => Math.abs(v - envKey[i]) < .4)) return; envKey = k; const old = envRT; envRT = pmrem.fromScene(envScene, .02, .1, 100); scene.environment = envRT.texture; old?.dispose(); }
+    const TX = FX.textures(), leafMap = FX.leafCard(), G = FX.G; G.tNoise.value = TX.noise; const rRoad = { value: 0 }, rRiver = { value: 0 }, rSea = { value: 0 };
+
     // Laut dan Gunung Kinabalu
     const seaTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#2f86a0'; g.fillRect(0, 0, w, h); for (let i = 0; i < 260; i++) { g.fillStyle = i % 3 ? '#4ba2b855' : '#1f6f8b66'; g.fillRect(Math.random() * w, Math.random() * h, 20 + Math.random() * 60, 2); } }, true); seaTex.repeat.set(260, 260);
-    const sea = new T.Mesh(new T.PlaneGeometry(9000, 9000), new T.MeshStandardMaterial({ map: seaTex, roughness: .22, metalness: .15 })); sea.rotation.x = -Math.PI / 2; scene.add(sea);
+    const sea = new T.Mesh(new T.PlaneGeometry(9000, 9000), FX.pbr(new T.MeshStandardMaterial({ map: seaTex, roughness: 1, metalness: .05 }), { a: TX.water, water: true, nrm: .55, refl: rSea })); sea.rotation.x = -Math.PI / 2; scene.add(sea);
     const KZ = 92 * 60, KX = C.roadX(KZ) + 2500; const kin = (() => {
       const n = 96, g = new T.PlaneGeometry(4200, 4200, n, n); g.rotateX(-Math.PI / 2); const p = g.attributes.position, K = [];
       for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), r = Math.hypot(x * 1.15, z * .82) / 2100, q = clamp(1 - r, 0, 1); const rid = 1 - Math.abs(C.fbm(x * .0032 + 4, z * .0032 + 9) * 2 - 1);
         let y = Math.pow(q, 1.7) * 620 + rid * 150 * smooth(q * 2.2) - 30; const top = smooth((y - 400) / 120); y += top * ((C.noise(x * .011, z * .011) - .35) * 230 - 40); p.setY(i, y);
         const rock = smooth((y - 330 + C.noise(x * .01, z * .01) * 90) / 90); tmpC.copy(col('#2c5a3c')).lerp(col('#466b43'), C.noise(x * .006, z * .006)).lerp(col(C.noise(x * .02, z * .02) > .5 ? '#8d9299' : '#737985'), rock); K.push(tmpC.r, tmpC.g, tmpC.b); }
-      g.setAttribute('color', new T.Float32BufferAttribute(K, 3)); const f = g.toNonIndexed(); f.computeVertexNormals(); const m = new T.Mesh(f, new T.MeshLambertMaterial({ vertexColors: true, fog: false })); m.position.set(KX, 90, KZ); scene.add(m); return m; })();
+      g.setAttribute('color', new T.Float32BufferAttribute(K, 3)); const f = g.toNonIndexed(); f.computeVertexNormals(); const m = new T.Mesh(f, FX.pbr(new T.MeshStandardMaterial({ vertexColors: true, fog: false, roughness: 1 }), { a: TX.rock, tile: 30, nrm: 1.1, tri: true })); m.position.set(KX, 90, KZ); scene.add(m); return m; })();
 
+    const std = o => new T.MeshStandardMaterial({ roughness: 1, metalness: 0, ...o }), poolTex = canvasTex(128, 128, g => { const q = g.createRadialGradient(64, 64, 0, 64, 64, 64); q.addColorStop(0, '#fff'); q.addColorStop(.5, '#555'); q.addColorStop(1, '#000'); g.fillStyle = q; g.fillRect(0, 0, 128, 128); });
     const M = {
-      land: new T.MeshLambertMaterial({ vertexColors: true }), prop: new T.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: T.DoubleSide }),
-      road: new T.MeshStandardMaterial({ map: roadTex(false), roughness: .92 }), solid: new T.MeshStandardMaterial({ map: roadTex(true), roughness: .92 }),
-      rail: new T.MeshStandardMaterial({ color: col('#c3c9cc'), roughness: .45, metalness: .5, side: T.DoubleSide }), conc: new T.MeshLambertMaterial({ color: col('#918e86'), side: T.DoubleSide }), hole: new T.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }), water: new T.MeshStandardMaterial({ color: col('#8fa3ad'), roughness: .08, metalness: .3, transparent: true, opacity: 0, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }), patch: new T.MeshLambertMaterial({ color: col('#26292d'), polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
-      river: new T.MeshStandardMaterial({ color: col('#7c6a48'), roughness: .25, metalness: .1 }), steel: new T.MeshLambertMaterial({ color: col('#8b9298') }), white: new T.MeshLambertMaterial({ color: col('#eef0ec') }), bay: new T.MeshBasicMaterial({ color: col('#ffcb1f'), polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
-      shops: NAMES.map((_, i) => new T.MeshLambertMaterial({ map: shopTex(i) })), tower: new T.MeshLambertMaterial({ map: towerTex }), roof: new T.MeshLambertMaterial({ color: col('#8a4a36') })
+      land: FX.pbr(std({ vertexColors: true }), { a: TX.grass, b: TX.rock, tile: 2.5, nrm: 1, tri: true }),
+      prop: FX.pbr(std({ vertexColors: true, side: T.DoubleSide, map: leafMap, alphaTest: .45 }), { a: TX.leaf, tile: 2.5, nrm: .8, tri: true, leaf: true, wind: .008 }), still: FX.pbr(std({ vertexColors: true, side: T.DoubleSide }), { a: TX.plaster, tile: 2.5, nrm: .8, tri: true }), stone: FX.pbr(std({ vertexColors: true }), { a: TX.rock, tile: 2, nrm: 1.4, tri: true }),
+      grass: FX.pbr(std({ vertexColors: true, side: T.DoubleSide }), { a: TX.grass, tile: 5, nrm: 0, leaf: true, wind: .16 }),
+      road: FX.pbr(std({ map: roadTex(false) }), { a: TX.asphalt, tile: 2.5, nrm: .9, road: true, refl: rRoad }), solid: FX.pbr(std({ map: roadTex(true) }), { a: TX.asphalt, tile: 2.5, nrm: .9, road: true, refl: rRoad }),
+      rail: FX.pbr(std({ color: col('#c3c9cc'), roughness: .5, metalness: .75, side: T.DoubleSide }), { a: TX.plaster, tile: 2, nrm: .4, tri: true }), conc: FX.pbr(std({ color: col('#918e86'), side: T.DoubleSide }), { a: TX.plaster, tile: 3, nrm: 1, tri: true }), hole: FX.pbr(std({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }), { a: TX.rock, tile: 1.25, nrm: 1.6 }), water: FX.pbr(std({ color: col('#4a4238'), roughness: .5, metalness: 0, transparent: true, opacity: 0, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }), { a: TX.water, water: true, nrm: .12, refl: rRoad }), patch: FX.pbr(std({ color: col('#26292d'), polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), { a: TX.asphalt, tile: 2, nrm: 1.2 }),
+      river: FX.pbr(std({ color: col('#6d5a3a'), roughness: 1 }), { a: TX.water, water: true, nrm: .45, refl: rRiver }), steel: std({ color: col('#8b9298'), roughness: .5, metalness: .7 }), white: FX.pbr(std({ color: col('#d9dbd6') }), { a: TX.plaster, tile: 4, nrm: 1, tri: true }), bay: new T.MeshBasicMaterial({ color: col('#e0b21b'), polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
+      shops: NAMES.map((_, i) => FX.pbr(std({ map: shopTex(i), emissive: 0xffffff, emissiveMap: shopGlow(i), emissiveIntensity: 0 }), { a: TX.plaster, tile: 4, nrm: .9, tri: true })), tower: FX.pbr(std({ map: towerTex, roughness: .5, metalness: .3, emissive: 0xffffff, emissiveMap: towerGlow, emissiveIntensity: 0 }), { a: TX.plaster, tile: 6, nrm: .3, tri: true }), roof: FX.pbr(std({ color: col('#8a4a36') }), { a: TX.plaster, tile: 2, nrm: 1.2, tri: true }),
+      wood: FX.pbr(std({ color: col('#8b8478') }), { a: TX.plaster, tile: 2, nrm: 1.4, tri: true }), wire: new T.LineBasicMaterial({ color: col('#1b1d20') }), tank: std({ color: col('#1f3f86'), roughness: .45 }), eye: new T.MeshBasicMaterial({ color: 0xffffff }), bulb: new T.MeshBasicMaterial({ color: 0xffffff }), pool: new T.MeshBasicMaterial({ map: poolTex, color: col('#ffb765'), transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -7 })
     };
+    const leafDepth = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, map: leafMap, alphaTest: .45, side: T.DoubleSide });
     const jag = (r, y, seed) => { const g = new T.CircleGeometry(r, 13); g.rotateX(-Math.PI / 2); const p = g.attributes.position; for (let i = 1; i < p.count; i++) { const k = .84 + .3 * hash((i - 1) % 13, seed); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } g.translate(0, y, 0); return g; };
-    const holeGeo = merge([[jag(1.16, 0, 3), '#8d8474'], [jag(.98, .006, 5), '#4a3d2e'], [jag(.76, .012, 8), '#15100c']]), waterGeo = jag(.86, .02, 5), patchGeo = new T.PlaneGeometry(1, 1); patchGeo.rotateX(-Math.PI / 2); const unit = box(1, 1, 1);
+    const holeGeo = merge([[jag(1.16, 0, 3), '#8d8474'], [jag(.98, .006, 5), '#4a3d2e'], [jag(.76, .012, 8), '#15100c']]), waterGeo = jag(.86, .02, 5), patchGeo = new T.PlaneGeometry(1, 1); patchGeo.rotateX(-Math.PI / 2); const unit = box(1, 1, 1), tuft = tuftGeo(), poleGeo = cyl(.13, .19, 9.4, 8), tankGeo = cyl(.8, .8, 1.5, 14), poolGeo = new T.PlaneGeometry(1, 1); poolGeo.rotateX(-Math.PI / 2);
 
     const CH = 160, OFF = [-1500, -900, -560, -360, -250, -180, -130, -95, -70, -50, -36, -26, -18, -12, -8.4, -6.2, -3, 0, 3, 6.2, 8.4, 12, 18, 26, 36, 50, 70, 95, 130, 180, 250, 360, 560, 900, 1500];
     const GRASS = { bandar: ['#7fa650', '#8fb35a'], kampung: ['#6f9f45', '#8ab552'], hutan: ['#3f7038', '#558544'], tanahtinggi: ['#6f9f4c', '#8cb65c'], sawah: ['#9dbb4a', '#c0c95c'], sawit: ['#6b8f42', '#83a04d'] }, PAL = {}; for (const k in GRASS) PAL[k] = GRASS[k].map(col);
     const sand = col('#dcc896'), dirt = col('#a5805a'), far = col('#3d6b40'), pave = col('#827f78'), shoulder = col('#8d8168');
-    const chunks = new Map();
+    const chunks = new Map(); let Q = {};
 
     function strip(z0, z1, a, b, ya, yb, mat, dz = 5) { // jalur sepanjang jalan antara sisihan a dan b
       const P = [], U = [], I = []; const n = Math.round((z1 - z0) / dz);
@@ -167,7 +210,7 @@
         if (b.km === 31) for (const s of [-1, 1]) { const zt = b.z, m = new T.Mesh(unit, M.white); m.scale.set(.5, 12, .5); place(m, 34, zt + s * 26, C.roadY(zt)); g.add(m); for (let q = 0; q < 13; q++) { const u = (q / 12) * s, y = C.roadY(zt) - 2 + u * u * 7.5, c = new T.Mesh(unit, M.steel); c.scale.set(.1, .1, 2.6); place(c, 34, zt + u * 26, y); c.rotation.x = -s * u * u * .55; g.add(c); const dk = new T.Mesh(unit, M.roof); dk.scale.set(1.6, .12, 2.3); place(dk, 34, zt + u * 26, C.roadY(zt) - 2.4); g.add(dk); } }
       }
       // Tumbuhan
-      const put = (geo, list) => { if (!list.length) return; const im = new T.InstancedMesh(geo, M.prop, list.length); list.forEach(([d, z, s, r, lift = 0], i) => { const x = C.roadX(z) + d / Math.cos(C.roadHead(z)); dummy.position.set(x, C.ground(d, z) + lift, z); dummy.rotation.set(0, r, 0); dummy.scale.setScalar(s); dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix); }); im.castShadow = true; im.frustumCulled = false; im.userData.d = list; g.add(im); };
+      const lod = g.userData.lod = [], put = (geo, list, mat = M.prop) => { if (!list.length) return; const im = new T.InstancedMesh(geo, mat, list.length); if (mat === M.prop) im.customDepthMaterial = leafDepth; list.forEach(([d, z, s, r, lift = 0], i) => { const x = C.roadX(z) + d / Math.cos(C.roadHead(z)); dummy.position.set(x, C.ground(d, z) + lift, z); dummy.rotation.set(0, r, 0); dummy.scale.setScalar(s); dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix); }); im.castShadow = true; im.frustumCulled = false; g.add(im); return im; };
       const L = { pokok: [], rimba: [], pain: [], semak: [], kelapa: [], sawit: [], pisang: [], rumah: [], gerai: [], kubis: [] }; let rn = 0; const rnd = () => hash(id * 1.37 + (++rn) * .731, rn * 2.17);
       const free = (d, z) => { const a = Math.abs(d), tf = C.townFactor(z); if (C.route === 'pan' && d > 0 && z > C.VIEW_Z - 30 && z < C.VIEW_Z + 210) return d < 300 && C.ground(d, z) < C.roadY(z) - 16; return a > 9.5 + tf * 26 && !C.BRIDGES.some(b => Math.abs(z - b.z) < b.half + 16 && C.ground(d, z) < C.roadY(b.z) - 4) && !(C.profile(z / 60).coast > .3 && d * C.SEA > 40); };
       const spread = (type, n, d0, d1, s0, s1, bias = 1.7) => { for (let i = 0; i < n; i++) { const s = rnd() < .5 ? -1 : 1, d = s * lerp(d0, d1, Math.pow(rnd(), bias)), z = z0 + rnd() * CH; if (free(d, z)) L[type].push([d, z, lerp(s0, s1, rnd()), rnd() * 6.28]); } };
@@ -178,7 +221,20 @@
       if (bi === 'sawah') { spread('pokok', 30, 40, 240, .7, 1.2); spread('kelapa', 8, 12, 60, .8, 1.1); spread('rumah', 3, 24, 60, .9, 1, 1); spread('semak', 24, 9, 40, .5, 1); spread('pain', 14, 30, 160, .8, 1.2); }
       if (bi === 'sawit') { for (const s of [-1, 1]) for (let r = 0; r < 9; r++) for (let q = 0; q < 17; q++) { const d = s * (14 + r * 9.4), z = z0 + (q + (r % 2) * .5) * CH / 17; if (free(d, z) && C.townFactor(z) < .4) L.sawit.push([d, z, lerp(.85, 1.15, rnd()), rnd() * 6.28]); } spread('semak', 30, 9, 13, .5, 1); spread('pokok', 8, 30, 200, .8, 1.2); }
       for (const k of L.rumah) k[3] = k[0] > 0 ? -Math.PI / 2 : Math.PI / 2;
-      L.pokok = L.pokok.filter(p => !L.rumah.some(h => Math.hypot(h[0] - p[0], h[1] - p[1]) < 8)); for (const k in L) put(GEO[k], L[k]);
+      L.pokok = L.pokok.filter(p => !L.rumah.some(h => Math.hypot(h[0] - p[0], h[1] - p[1]) < 8)); L.batu = []; spread('batu', bi === 'hutan' || bi === 'tanahtinggi' ? 26 : 10, 9, 70, .5, 1.7, 2);
+      for (const k in L) { const im = put(GEO[k], L[k], k === 'batu' ? M.stone : k === 'rumah' || k === 'gerai' ? M.still : M.prop); if (im && GEO[k + 'Jauh']) lod.push([im, GEO[k], GEO[k + 'Jauh']]); }
+      // Rumput: ditanam mengikut noise, cuma dilukis berhampiran kamera
+      if (Q.grass) { const ls = []; for (let i = 0; i < Q.grass; i++) { const s = rnd() < .5 ? -1 : 1, d = s * lerp(6.7, 25, Math.pow(rnd(), 1.5)), z = z0 + rnd() * CH; if (C.townFactor(z) > .12 || C.bridgeAt(z) || C.noise(d * .3 + z * .21, z * .3) < .3) continue; if (C.profile(z / 60).coast > .3 && d * C.SEA > 24) continue; ls.push([d, z, lerp(.6, 1.5, rnd()), rnd() * 6.28]); }
+        const im = put(tuft, ls, M.grass); if (im) { ls.forEach(([d, z], i) => { tmpC.copy(PAL[bi][0]).lerp(PAL[bi][1], C.noise(d * .2, z * .1)).multiplyScalar(.95 + .35 * hash(i, id)); im.setColorAt(i, tmpC); }); im.castShadow = false; im.receiveShadow = true; g.userData.grass = im; } }
+      // Tiang elektrik dan kabel di bahu kanan, mata kucing, tiang penanda selekoh
+      const bag = {}, put3 = (mat, w, h, dd, d, z, y, turn = 0) => { place(dummy, d, z, y, turn); dummy.rotation.x = dummy.rotation.z = 0; dummy.scale.set(w, h, dd); dummy.updateMatrix(); (bag[mat] ||= []).push(dummy.matrix.clone()); };
+      const wires = []; for (let z = Math.ceil(z0 / 40) * 40; z < z1; z += 40) { if (C.bridgeAt(z)) continue; const top = q => [C.roadX(q) - 10.4 / Math.cos(C.roadHead(q)), C.ground(-10.4, q) + 8.7], [x, y] = top(z); dummy.position.set(x, y - 4.2, z); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); (bag.pole ||= []).push(dummy.matrix.clone()); put3('wood', 2.2, .14, .14, -10.4, z, y); for (const q of [-.9, 0, .9]) put3('white', .1, .2, .1, -10.4 + q, z, y + .16); if (hash(z, 5) < .16) put3('steel', .7, 1.1, .7, -9.9, z, y - 1.6);
+        let zn = z + 40; while (C.bridgeAt(zn)) zn += 40; const [xn, yn] = top(zn); for (const q of [-.9, 0, .9]) { let px = null; for (let i = 0; i <= 8; i++) { const t = i / 8, p = [lerp(x, xn, t) + q, lerp(y, yn, t) + .26 - Math.sin(t * Math.PI) * (zn - z) * .022, lerp(z, zn, t)]; if (px) wires.push(...px, ...p); px = p; } } }
+      if (wires.length) { const wg = new T.BufferGeometry(); wg.setAttribute('position', new T.Float32BufferAttribute(wires, 3)); own.push(wg); g.add(new T.LineSegments(wg, M.wire)); }
+      for (let z = z0; z < z1; z += 10) { put3('eye', .09, .035, .07, 0, z, C.roadY(z) + .02); if (Math.abs(C.curvature(z)) > .006 && !C.railAt(z)) for (const s of [-1, 1]) { put3('white', .1, .95, .06, s * 6.35, z, C.roadY(z) + .3); put3('eye', .07, .12, .075, s * 6.35, z, C.roadY(z) + .62); } }
+      for (const t of C.TOWNS) for (let q = -108; q <= 108; q += 36) { const z = t.z + q; if (z < z0 || z >= z1) continue; for (const s of [-1, 1]) { const y = C.roadY(z); put3('steel', .16, 7.6, .16, s * 10.4, z, y + 3.7); put3('steel', 3, .1, .12, s * 9, z, y + 7.4); put3('bulb', .8, .08, .24, s * 7.7, z, y + 7.32); place(dummy, s * 7, z, y + .05); dummy.rotation.x = dummy.rotation.z = 0; dummy.scale.set(17, 1, 17); dummy.updateMatrix(); (bag.pool ||= []).push(dummy.matrix.clone()); } }
+      for (const t of C.TOWNS) if (t.z >= z0 - 100 && t.z < z1 + 100) for (const s of [-1, 1]) for (let i = 0; i < 9; i++) { const z = t.z - 72 + i * 18; if (z < z0 || z >= z1 || (i === 4 && s > 0)) continue; const y = C.roadY(z), h = 7.4 + (hash(i, t.km + s) > .6 ? 2.6 : 0); for (const q of [-7.4, 0, 7.4]) put3('white', .42, 3.3, .42, s * 16.3, z + q, y + 1.4); put3('conc', .5, .3, 15.8, s * 18, z, y + h - .3); put3('conc', .25, .14, 15.4, s * 17.85, z, y + 4.35); for (const q of [-5.4, 4.6]) if (hash(i * 3 + q, t.km) > .35) { put3('white', .5, .62, .95, s * 17.7, z + q, y + 4.9); put3('steel', .52, .42, .42, s * 17.68, z + q - .12, y + 4.9); } if (hash(i, t.km * 2 + s) > .4) { place(dummy, s * 24, z + 3, y + h + .4); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); (bag.tank ||= []).push(dummy.matrix.clone()); } }
+      for (const k in bag) { const im = new T.InstancedMesh(k === 'pole' ? poleGeo : k === 'tank' ? tankGeo : k === 'pool' ? poolGeo : unit, k === 'pole' ? M.wood : M[k], bag[k].length); bag[k].forEach((m, i) => im.setMatrixAt(i, m)); im.frustumCulled = false; im.castShadow = !['eye', 'bulb', 'pool'].includes(k); im.receiveShadow = im.castShadow; if (k === 'eye' || k === 'pool') im.userData.noMirror = true; g.add(im); }
       // Lubang
       const flat = (geo, mat, list) => { if (!list.length) return; const im = new T.InstancedMesh(geo, mat, list.length); list.forEach(([d, z, sx, sz, ry], i) => { dummy.position.set(C.roadX(z) + d / Math.cos(C.roadHead(z)), C.roadY(z) + .025, z); dummy.rotation.set(-Math.atan((C.roadY(z + 1) - C.roadY(z - 1)) / 2), ry, 0); dummy.scale.set(sx, 1, sz); dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix); }); im.frustumCulled = false; g.add(im); return im; };
       const ph = C.potholes(z0, z1).map(h => [h.d, h.z, h.r, h.r * 1.25, (hash(h.id, 2) - .5) * .8]); flat(holeGeo, M.hole, ph); flat(waterGeo, M.water, ph);
@@ -218,13 +274,16 @@
     function stream(z, dir, all) {
       const a = Math.floor((z - (dir > 0 ? 170 : reach)) / CH), b = Math.floor((z + (dir > 0 ? reach : 170)) / CH), want = []; for (let i = a; i <= b; i++) if (!chunks.has(i)) want.push(i);
       want.sort((p, q) => Math.abs((p + .5) * CH - z) - Math.abs((q + .5) * CH - z)); for (const i of all ? want : want.slice(0, budget)) chunks.set(i, build(i));
+      for (const [i, c] of chunks) { const q = Math.max(0, Math.abs((i + .5) * CH - z) - CH / 2); for (const [im, a, b] of c.userData.lod) { const g = q < Q.near ? a : b; if (im.geometry !== g) im.geometry = g; } if (c.userData.grass) c.userData.grass.visible = q < 130; }
       for (const i of [...chunks.keys()]) if (i < a - 1 || i > b + 1) drop(i);
     }
 
     // Hujan
     const RN = 900, rp = new Float32Array(RN * 6), rv = new Float32Array(RN); for (let i = 0; i < RN; i++) { rp[i * 6] = rp[i * 6 + 3] = (Math.random() - .5) * 44; rp[i * 6 + 2] = rp[i * 6 + 5] = (Math.random() - .5) * 44; rv[i] = Math.random() * 20; }
-    const rg = new T.BufferGeometry(); rg.setAttribute('position', new T.BufferAttribute(rp, 3)); const rainM = new T.LineBasicMaterial({ color: 0xd5e4ee, transparent: true, opacity: 0 }), rain = new T.LineSegments(rg, rainM); rain.frustumCulled = false; scene.add(rain);
+    const rg = new T.BufferGeometry(); rg.setAttribute('position', new T.BufferAttribute(rp, 3)); const rainM = new T.LineBasicMaterial({ color: 0xd5e4ee, transparent: true, depthWrite: false, opacity: 0 }), rain = new T.LineSegments(rg, rainM); rain.frustumCulled = false; scene.add(rain);
 
+    const air = { fog: 0, day: 1, low: 0, rain: 0, density: 0, ground: 0, amb: new T.Color(), sunC: new T.Color(), sunD: new T.Vector3(), exposure: 1.14, sun, lamp, motion: true, dt: 1 / 60, car: null, grade: { sat: 1, con: 1, lo: new T.Vector3(), hi: new T.Vector3(1, 1, 1) } };
+    const dust = FX.particles(scene), chain = FX.post(R), mir = FX.mirror(R), mp = new T.Vector3(), mn = new T.Vector3();
     const cA = new T.Color(), cB = new T.Color(), hor = new T.Color(), sunDir = new T.Vector3();
     const SKY = [[0, '#050b1c', '#101d38', 0], [5.2, '#0c1838', '#3a3d5c', 0], [6.2, '#3f6fa8', '#f3b184', .75], [7.5, '#3a80c4', '#e8dcc2', 1], [10, '#2a76c8', '#c4deee', 1], [15, '#2b75c4', '#c9dfea', 1], [17.3, '#3e6ea6', '#f1c48a', .95], [18.4, '#3a3f78', '#ec7f52', .5], [19.4, '#101a3c', '#453a5a', 0], [24, '#050b1c', '#101d38', 0]];
     function atmosphere(hour, w, fogLocal, focus, dt) {
@@ -233,20 +292,49 @@
       hor.copy(col(a[2])).lerp(cB.copy(col(b[2])), t).lerp(cB.copy(col('#aab4ba')).multiplyScalar(.08 + day * .92), clamp(grey + fogLocal * .7, 0, 1) * .85); skyU.hor.value.copy(hor); scene.fog.color.copy(hor);
       const ang = (hour - 6) / 12 * Math.PI, up = Math.sin(ang); sunDir.set(-Math.cos(ang) * -.75, Math.max(up, .12), .45).normalize(); skyU.sunD.value.set(Math.cos(ang) * .75, up, .55).normalize(); sunDir.x = Math.cos(ang) * .75; sunDir.normalize();
       const low = 1 - smooth(up * 2.2); skyU.sunC.value.set(1, lerp(.93, .55, low), lerp(.78, .25, low)).multiplyScalar(day * (1 - w.cloud * .8)); sun.color.setRGB(1, lerp(.95, .66, low), lerp(.84, .4, low));
-      sun.intensity = 2.15 * day * (1 - w.cloud * .72) * (1 - fogLocal * .6) + .12; hemi.intensity = .16 + day * (.85 - w.cloud * .2); hemi.color.copy(skyU.top.value).lerp(cA.setRGB(1, 1, 1), .55); hemi.groundColor.set(col('#6f7a4c')); skyU.cloud.value = .15 + w.cloud * .85; skyU.cc.value.setRGB(1, lerp(1, .8, low), lerp(1, .68, low)).multiplyScalar((.05 + day * .95) * (1 - w.cloud * .4)); skyU.star.value = 1 - smooth(day * 4); skyU.time.value += dt;
-      const base = lerp(reach * .97, 420, w.rain * .7), vis = base * Math.pow(62 / base, fogLocal); scene.fog.far = vis; scene.fog.near = lerp(vis * .12, 1, fogLocal); skyU.haze.value = smooth(fogLocal * 1.3);
+      sun.intensity = 2.15 * day * (1 - w.cloud * .72) * (1 - fogLocal * .6) + .12; hemi.intensity = .34 - day * .03; hemi.color.copy(skyU.top.value).lerp(cA.setRGB(1, 1, 1), .55); hemi.groundColor.set(col('#6f7a4c')); skyU.cloud.value = .15 + w.cloud * .85; skyU.cc.value.setRGB(1, lerp(1, .8, low), lerp(1, .68, low)).multiplyScalar((.05 + day * .95) * (1 - w.cloud * .4)); skyU.star.value = 1 - smooth(day * 4); skyU.time.value += dt; G.uT.value = skyU.time.value; skyU.gnd.value.copy(col('#5a5f42')).multiplyScalar(.03 + day * .55); environment(hour, w, fogLocal);
+      const base = lerp(reach * .97, 420, w.rain * .7), vis = base * Math.pow((Q.vol ? 120 : 62) / base, fogLocal); scene.fog.far = vis; scene.fog.near = lerp(vis * .12, 1, fogLocal); skyU.haze.value = smooth(fogLocal * 1.3);
       const haze = clamp(.24 + w.cloud * .45 + fogLocal, 0, 1); kin.material.color.setScalar(1 - haze); kin.material.emissive.copy(hor).multiplyScalar(haze); kin.visible = C.route === 'pan' && Math.abs(focus.z - KZ) < 6200;
-      const mist = clamp(w.rain * .4 + (w.wet || 0) * .6, 0, 1); M.water.opacity = clamp((w.wet || 0) * 1.6, 0, .9); M.road.roughness = M.solid.roughness = lerp(.92, .38, mist); M.road.color.setScalar(lerp(1, .62, mist)); M.solid.color.copy(M.road.color);
+      G.uWet.value = clamp((w.wet || 0) * 1.1, 0, 1); M.water.opacity = clamp((w.wet || 0) * 1.6, 0, .92);
       sun.position.copy(focus).addScaledVector(sunDir, 180); sun.target.position.copy(focus); sky.position.copy(cam.position);
       sea.visible = C.coastal(focus.z); sea.position.set(focus.x, -.6, focus.z); seaTex.offset.set(focus.x / 34.6 + skyU.time.value * .01, -focus.z / 34.6);
-      const night = 1 - smooth(day * 1.6); lamp.intensity = Math.max(night, fogLocal * .7) * 3.2; return { night, day };
-    }
+      const night = 1 - smooth(day * 1.6); lamp.intensity = Math.max(night, fogLocal * .7) * 5.5; const glow = smooth(night * 1.5); for (const m of M.shops) m.emissiveIntensity = glow * 1.5; M.tower.emissiveIntensity = glow * .9; M.bulb.color.setRGB(1, .72, .38).multiplyScalar(.3 + glow * 7); M.pool.opacity = glow * .75; M.eye.color.setRGB(1, .93, .75).multiplyScalar(.5 + Math.max(glow, fogLocal * .6) * 2.6);
+      air.fog = fogLocal; air.day = day; air.low = low; air.rain = w.rain; air.density = (.0011 + low * .0012 * day + w.rain * .003 + night * .0012) + Math.pow(fogLocal, 1.4) * .034; air.amb.copy(hor).lerp(cA.setScalar((hor.r + hor.g + hor.b) / 3), fogLocal * .55); air.sunC.copy(sun.color).multiplyScalar(sun.intensity * .75); air.sunD.copy(sunDir); air.ground = C.roadY(focus.z);
+      const g = air.grade, warm = low * day * (1 - w.cloud * .7); g.sat = lerp(1.12, .86, clamp(fogLocal * .8 + w.cloud * .25, 0, 1)); g.con = lerp(1.07, .97, fogLocal); g.lo.set(lerp(.004, .012, warm) - night * .004, .004, lerp(.014, .006, warm) + night * .016); g.hi.set(1 + warm * .05, 1, 1 - warm * .07 + night * .04);
+      return { night, day }; }
     function raining(amount, dt, v) { rain.visible = amount > .02; if (!rain.visible) return; rainM.opacity = amount * .5; rain.position.copy(cam.position); for (let i = 0; i < RN; i++) { rv[i] = (rv[i] + dt * 26) % 20; const y = 10 - rv[i]; rp[i * 6 + 1] = y; rp[i * 6 + 4] = y + .75; } rg.attributes.position.needsUpdate = true; }
 
-    let q = 'auto', ratio = 1, W = 0, H = 0;
-    function resize() { W = canvas.clientWidth || innerWidth; H = canvas.clientHeight || innerHeight; R.setPixelRatio(ratio); R.setSize(W, H, false); cam.aspect = W / H; cam.fov = W < H ? 74 : 58; cam.updateProjectionMatrix(); }
-    function quality(k) { q = k; const lo = k === 'low'; ratio = Math.min(devicePixelRatio || 1, lo ? 1 : k === 'high' ? 2 : 1.5); reach = lo ? 620 : k === 'high' ? 1500 : 1100; if (R.shadowMap.enabled === lo) { R.shadowMap.enabled = sun.castShadow = !lo; scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); }); } resize(); }
-    return { clear, T, R, scene, cam, lamp, M, GEO, stream, build, atmosphere, raining, resize, quality, setRatio(r) { ratio = r; resize(); }, get ratio() { return ratio; }, carModel, chunks, col, render() { R.render(scene, cam); } };
+    const hdr = R.capabilities.isWebGL2 && (R.extensions.has('EXT_color_buffer_float') || R.extensions.has('EXT_color_buffer_half_float')), touch = matchMedia('(pointer:coarse)').matches;
+    const TIERS = {
+      low: { post: false, grass: 0, near: 0, refl: 0, reach: 620, ratio: 1 },
+      mobile: { post: true, msaa: 2, ao: true, aoN: 7, vol: true, volRes: .25, volN: 12, volBlur: 1, mb: true, mbN: 6, refl: .35, grass: 420, near: 40, reach: 900, ratio: 1.25, map: 1024 },
+      auto: { post: true, msaa: 4, ao: true, aoN: 10, vol: true, volRes: .34, volN: 18, volBlur: 2, mb: true, mbN: 8, refl: .5, grass: 1100, near: 150, reach: 1100, ratio: 1.5, map: 2048 },
+      high: { post: true, msaa: 4, ao: true, aoN: 16, vol: true, volRes: .5, volN: 30, volBlur: 2, mb: true, mbN: 12, refl: .75, grass: 2200, near: 330, reach: 1500, ratio: 2, map: 2048 }
+    };
+    let ratio = 1, W = 0, H = 0, eased = 0;
+    function resize() { W = canvas.clientWidth || innerWidth; H = canvas.clientHeight || innerHeight; R.setPixelRatio(ratio); R.setSize(W, H, false); cam.aspect = W / H; cam.fov = W < H ? 74 : 58; cam.updateProjectionMatrix(); const w = W * ratio, h = H * ratio; if (Q.post) chain.size(w, h, Q); else chain.free(); if (Q.refl) mir.size(w * Q.refl, h * Q.refl); dust.u.uH.value = h / 2 * cam.projectionMatrix.elements[5]; }
+    function quality(k) {
+      const lo = k === 'low'; Q = { ...TIERS[k === 'auto' && touch ? 'mobile' : k] }; if (!hdr) Object.assign(Q, { post: false, vol: false, ao: false }); eased = 0; ratio = Math.min(devicePixelRatio || 1, Q.ratio); reach = Q.reach; clear();
+      R.toneMapping = Q.post ? T.NoToneMapping : T.ACESFilmicToneMapping; if (Q.map && sun.shadow.mapSize.x !== Q.map) { sun.shadow.mapSize.set(Q.map, Q.map); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+      if (R.shadowMap.enabled === lo) { R.shadowMap.enabled = sun.castShadow = !lo; scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); }); } resize();
+    }
+    // Peranti berat: gugurkan kesan paling mahal dahulu, satu demi satu.
+    function ease() { const st = [() => { Q.refl = 0; }, () => { Q.volN = 8; Q.volBlur = 1; Q.volRes = .2; }, () => { Q.near = 0; reach = 760; }, () => { Q.ao = false; Q.msaa = 0; }, () => { Q.vol = false; Q.mb = false; }]; if (eased >= st.length) return false; st[eased++](); resize(); return true; }
+    const hidden = [rain, dust.mesh];
+    function reflect(focus) {
+      rRoad.value = rRiver.value = rSea.value = 0; if (!Q.refl) return mir.off(); const z = focus.z, wet = G.uWet.value; let river;
+      if (wet > .12) { const s = (C.roadY(z + 6) - C.roadY(z - 6)) / 12; mp.set(focus.x, C.roadY(z), z); mn.set(0, 1, -s).normalize(); rRoad.value = smooth((wet - .12) * 4); }
+      else if ((river = C.BRIDGES.find(b => Math.abs(b.z - z) < 150))) { mp.set(focus.x, C.roadY(river.z) - 5.6, river.z); mn.set(0, 1, 0); rRiver.value = 1; }
+      else if (sea.visible && C.profile(z / 60).coast > .05) { mp.set(focus.x, -.6, z); mn.set(0, 1, 0); rSea.value = 1; } else return mir.off();
+      const hide = [...hidden]; for (const [i, c] of chunks) { if (Math.abs((i + .5) * CH - z) > 420) hide.push(c); else { if (c.userData.grass) hide.push(c.userData.grass); for (const o of c.children) if (o.userData.noMirror) hide.push(o); } } if (wet > .12) { hide.push(sea); }
+      mir.render(scene, cam, mp, mn, sky, hide);
+    }
+    function render(dt, model, motion) {
+      cam.updateMatrixWorld(); G.uO.value.set(Math.floor(cam.position.x / 60) * 60, 0, Math.floor(cam.position.z / 60) * 60); G.uSunV.value.copy(air.sunD).transformDirection(cam.matrixWorldInverse); G.uSunC.value.copy(sun.color).multiplyScalar(sun.intensity); dust.u.uL.value.copy(air.amb).multiplyScalar(.75).lerp(cA.copy(air.sunC), .18);
+      air.dt = dt; air.car = model; air.motion = motion; model.updateMatrixWorld(); reflect(model.position); sky.position.copy(cam.position);
+      if (Q.post) chain.render(scene, cam, air); else { R.toneMappingExposure = air.exposure; R.setRenderTarget(null); R.render(scene, cam); }
+    }
+    return { clear, T, R, scene, cam, lamp, M, GEO, G, air, dust, stream, build, atmosphere, raining, resize, quality, ease, cut: chain.cut, setRatio(r) { ratio = r; resize(); }, get ratio() { return ratio; }, get Q() { return Q; }, set Q(v) { Q = v; resize(); }, carModel, chunks, col, render };
   }
   root.World = { create };
 })(window);
