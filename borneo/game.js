@@ -19,12 +19,12 @@
 
   /* Trafik */
   const traffic = [], KINDS = ['sedan', 'sedan', 'pikap', 'van', 'lori', 'bas', 'motor', 'sedan', 'lori', 'pikap', 'motor', 'van'], COLORS = ['#dfe3e6', '#2b2f36', '#7d8790', '#8c1f24', '#1d4e89', '#d8c9a3', '#3e6b4f', '#c96a1b'];
-  KINDS.forEach((k, i) => { const m = W.carModel(k, k === 'bas' ? '#1f7a5a' : COLORS[i * 3 % 8]); m.visible = false; W.scene.add(m); traffic.push({ m, k, on: false, z: 0, dir: 1, v: 0, want: 0, d: 0, len: m.userData.len, wid: m.userData.wid, passed: false }); });
+  KINDS.forEach((k, i) => { const m = W.carModel(k, k === 'bas' ? '#1f7a5a' : COLORS[i * 3 % 8], .5); m.visible = false; W.scene.add(m); traffic.push({ m, k, on: false, z: 0, dir: 1, v: 0, want: 0, d: 0, len: m.userData.len, wid: m.userData.wid, passed: false }); });
   function spawn(a, first) {
     const me = Math.cos(car.h) >= 0 ? 1 : -1; a.dir = Math.random() < .62 ? -me : me; const ahead = a.dir === -me || Math.random() < .75 ? 1 : -1;
     a.z = car.z + me * ahead * (first ? 90 + Math.random() * 600 : (ahead > 0 ? 480 + Math.random() * 260 : 150 + Math.random() * 60));
     if (a.z < C.Z_MIN || a.z > C.Z_MAX || traffic.some(b => b !== a && b.on && b.dir === a.dir && Math.abs(b.z - a.z) < 28)) return;
-    a.want = { sedan: 21, pikap: 22, van: 19, lori: 13.5, bas: 17, motor: 16 }[a.k] * (.85 + Math.random() * .3); a.v = a.want * .8; a.d = a.dir * (a.k === 'motor' ? 3.2 : C.LANE); a.on = true; a.passed = false; a.spin = 0; a.m.visible = true;
+    a.want = { sedan: 21, pikap: 22, van: 19, lori: 13.5, bas: 17, motor: 16 }[a.k] * (.85 + Math.random() * .3); a.v = a.want * .8; a.d = a.dir * (a.k === 'motor' ? 3.2 : C.LANE); a.on = true; a.passed = false; a.spin = 0; a.m.position.y = -500; a.m.visible = true;
   }
   function moveTraffic(dt) {
     const me = Math.cos(car.h) >= 0 ? 1 : -1;
@@ -91,7 +91,7 @@
     const c = W.cam, v = Math.abs(car.v), big = S.car === 'lori' ? 1.35 : 1; camH = wrap(camH + wrap(car.h - camH) * Math.min(1, dt * 4.2)); const y = model.position.y; shake = Math.max(0, shake - dt * 2); const sx = (Math.random() - .5) * shake * .5;
     model.visible = S.set.cam === 0 || mode === 'menu';
     if (S.set.cam === 1) { const h = S.car === 'lori' ? 2 : 1.35; c.position.set(car.x + Math.sin(car.h) * .9 + sx, y + h + Math.abs(sx) * .3, car.z + Math.cos(car.h) * .9); O.position.set(car.x + Math.sin(car.h) * 30, y + h - .9 + car.slope * 30, car.z + Math.cos(car.h) * 30); }
-    else { const back = (8 + v * .05) * big, up = 3.3 * big; const x = car.x - Math.sin(camH) * back, z = car.z - Math.cos(camH) * back; const gy = Math.max(C.roadY(z), C.ground(C.lateral(x, z), z)); camP.set(x + sx, Math.max(y + up, gy + 1.5), z); c.position.lerp(camP, dt >= 1 ? 1 : Math.min(1, dt * 16)); O.position.set(car.x + Math.sin(car.h) * 9, y + .35 + (car.slope || 0) * 9, car.z + Math.cos(car.h) * 9); }
+    else { const back = (8 + v * .05) * big, up = 3.3 * big; const x = car.x - Math.sin(camH) * back, z = car.z - Math.cos(camH) * back; const gy = Math.max(C.roadY(z), C.ground(C.lateral(x, z), z)); camP.set(x + sx, Math.max(y + up, gy + 1.5), z); c.position.lerp(camP, dt >= 1 ? 1 : Math.min(1, dt * 16)); O.position.set(car.x + Math.sin(car.h) * 9, y - .15 + (car.slope || 0) * 9, car.z + Math.cos(car.h) * 9); }
     c.lookAt(O.position);
   }
   function menuCam(dt) { // kereta berhenti di tepi jalan, Gunung Kinabalu di belakang

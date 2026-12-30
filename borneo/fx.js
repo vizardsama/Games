@@ -46,7 +46,7 @@
       float pa = 6.2831853 * fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ), pb = 0.0, pn = 0.0;
       for ( int i = 0; i < 7; i ++ ) { float q = float( i ), r = sqrt( ( q + 0.5 ) / 7.0 ) * 0.0062, t = q * 2.399963 + pa; float z = unpackRGBAToDepth( texture2D( shadowMap, shadowCoord.xy + vec2( cos( t ), sin( t ) ) * r ) ); if ( z < shadowCoord.z - 0.0004 ) { pb += z; pn += 1.0; } }
       if ( pn > 0.5 ) { float w = clamp( ( shadowCoord.z - pb / pn ) * 0.13, 0.00055, 0.0075 ); shadow = 0.0;
-      for ( int i = 0; i < 13; i ++ ) { float q = float( i ), r = sqrt( ( q + 0.5 ) / 13.0 ) * w, t = q * 2.399963 + pa; shadow += texture2DCompare( shadowMap, shadowCoord.xy + vec2( cos( t ), sin( t ) ) * r, shadowCoord.z - w * 0.12 ); } shadow /= 13.0; }
+      for ( int i = 0; i < 20; i ++ ) { float q = float( i ), r = sqrt( ( q + 0.5 ) / 20.0 ) * w, t = q * 2.399963 + pa; shadow += texture2DCompare( shadowMap, shadowCoord.xy + vec2( cos( t ), sin( t ) ) * r, shadowCoord.z - w * 0.12 ); } shadow /= 20.0; }
     #elif defined( SHADOWMAP_TYPE_PCF )`);
   }
 
@@ -108,7 +108,7 @@
           #ifdef LEAFK
           { float lf = smoothstep( 1.02, 1.3, diffuseColor.g / max( max( diffuseColor.r, diffuseColor.b ), .001 ) ); vec3 vd = normalize( vViewPosition );
             float back = pow( saturate( dot( vd, - normalize( uSunV + normal * .4 ) ) ), 4. ) * 1.3, wrapL = saturate( - dot( normal, uSunV ) * .6 + .25 ) * .5;
-            reflectedLight.directDiffuse += lf * ( back + wrapL ) * uSunC * diffuseColor.rgb * vec3( 1.1, 1.2, .35 ) * dA.a * .32; }
+            reflectedLight.directDiffuse += lf * ( back + wrapL ) * uSunC * diffuseColor.rgb * vec3( 1.1, 1.2, .35 ) * dA.a * .24; }
           #endif`)
         .replace('#include <output_fragment>', `
           #ifdef REFLK

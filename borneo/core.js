@@ -269,7 +269,7 @@
     const j = r.job, town = id => ROUTES[rt].towns.find(t => t.id === id), ok = j && town(j.to) && town(j.from) && [j.pay, j.time, j.km, j.fragile, j.left, j.cargo].every(Number.isFinite);
     return {
       money: num(r.money, 120, 0, 1e9), xp: num(r.xp, 0, 0, 1e9), car, owned, ups, fuel: num(r.fuel, spec(car, ups[car]).tank, 0, spec(car, ups[car]).tank), cond: num(r.cond, 100, 0, 100),
-      route: rt, z: num(r.z, 0, Z_MIN, zMax), dir: r.dir === -1 ? -1 : 1, minutes: num(r.minutes, 405, 0, 1e9), km: num(r.km, 0, 0, 1e9), done: num(r.done, 0, 0, 1e9), played: r.played === true,
+      route: rt, z: num(r.z, 0, Z_MIN, zMax), dir: r.dir === -1 ? -1 : 1, minutes: num(r.minutes, 480, 0, 1e9), km: num(r.km, 0, 0, 1e9), done: num(r.done, 0, 0, 1e9), played: r.played === true,
       seen: (Array.isArray(r.seen) ? r.seen : []).filter(i => ALL_MARKS.some(l => l.id === i)), job: ok ? { ...j, route: rt, goods: String(j.goods).slice(0, 40), urgent: !!j.urgent } : null,
       set: { sound: r.set?.sound !== false, assist: r.set?.assist !== false, blur: typeof r.set?.blur === 'boolean' ? r.set.blur : !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion:reduce)').matches), quality: ['low', 'auto', 'high'].includes(r.set?.quality) ? r.set.quality : 'auto', cam: r.set?.cam === 1 ? 1 : 0 }
     };
