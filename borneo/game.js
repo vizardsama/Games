@@ -41,7 +41,7 @@
       // Pelanggaran dalam ruang jalan
       const ds = (a.z - car.z) / Math.cos(th), dd = a.d - car.d;
       if (Math.abs(ds) < (a.len + W2.len) / 2 - .2 && Math.abs(dd) < (a.wid + W2.wid) / 2 - .15) {
-        const rel = Math.abs(car.v - a.v * a.dir * me); if (rel > 1.5) { crash(rel * (a.k === 'lori' || a.k === 'bas' ? 1.3 : a.k === 'motor' ? .5 : 1), 'Berlanggar dengan ' + { lori: 'lori', bas: 'bas', motor: 'motosikal' }[a.k] || 'kereta'); }
+        const rel = Math.abs(car.v - a.v * a.dir * me); if (rel > 1.5) { crash(rel * (a.k === 'lori' || a.k === 'bas' ? 1.3 : a.k === 'motor' ? .5 : 1), 'Berlanggar dengan ' + ({ lori: 'lori', bas: 'bas', motor: 'motosikal' }[a.k] || 'kereta')); }
         const front = ds * me > 0; car.v = front ? Math.min(car.v * .35, a.dir === me ? a.v * .6 : 0) : car.v + 2; a.v *= front ? .9 : .3; car.z -= me * (front ? 1 : -1) * .5; a.passed = true;
       }
       if (!a.passed && gap < -(a.len / 2 + 2) && a.dir === me && car.v > a.v + 1) { a.passed = true; if (Math.abs(dd) < 4 && !car.off) { S.xp += 3; if (Math.random() < .35) toast('Potong kemas', '+3 XP', 1.4); } }
@@ -113,7 +113,7 @@
   }
 
   /* Pemanduan */
-  let town = null;
+  let town = null, stopKind = '';
   function drive(dt) {
     t += dt; S.minutes += dt * 1.5; crashCd -= dt; hornT -= dt;
     env.wet = wx.wet; env.assist = S.set.assist; env.load = S.job ? .8 : 0; env.fuel = S.fuel;
@@ -131,13 +131,14 @@
     for (const l of C.LANDMARKS) if (!S.seen.includes(l.id) && Math.abs(car.z - l.km * 60) < 50) { S.seen.push(l.id); S.xp += 25; chime(); toast(l.name, `Mercu tanda ${S.seen.length}/${C.ALL_MARKS.length}, +25 XP`, 3.5); }
     const idle = Math.abs(car.v) < 1.2, wrong = (car.z >= C.Z_MAX - 6 || car.z <= C.Z_MIN + 6) && idle;
     stranded = idle && (S.fuel <= 0 || S.cond <= 0 || wrong) ? stranded + dt : 0; if (S.cond <= 0) car.v *= Math.exp(-dt);
-    const st = $('stop'); let label = ''; if (town && idle && !car.off || town && idle && Math.abs(car.d) < 12) label = S.job && S.job.to === town.id ? 'Hantar barang' : S.job && S.job.from === town.id ? '' : 'Singgah di ' + town.name.split(',')[0]; else if (stranded > 1) label = 'Panggil trak tunda';
+    stopKind = C.stopKind({ inTown: !!town && idle && Math.abs(car.d) < 12, dest: !!S.job && !!town && S.job.to === town.id, stranded: stranded > 1, money: S.money });
+    const st = $('stop'), label = { hantar: 'Hantar barang', singgah: town ? 'Singgah di ' + town.name.split(',')[0] : '', tunda: 'Panggil trak tunda' }[stopKind] || '';
     st.hidden = !label; if (label) text('stop', label); if (town && S.job && S.job.to === town.id && !idle && toastT <= 0) toast('Berhenti di sini', 'Petak kuning di tepi jalan', .6);
     saveT += dt; if (saveT > 5) { saveT = 0; save(); }
   }
   function stopAction() {
     if ($('stop').hidden) return; car.v = 0; clearInput();
-    if (town) { if (S.job && S.job.to === town.id) return deliver(); return openTown('kerja'); }
+    if (stopKind === 'hantar') return deliver(); if (stopKind === 'singgah') return openTown('kerja');
     const near = C.TOWNS.reduce((a, b) => Math.abs(b.z - car.z) < Math.abs(a.z - car.z) ? b : a), cost = Math.min(S.money, 45), dir = Math.cos(car.h) >= 0 ? 1 : -1; S.money -= cost; S.fuel = Math.max(S.fuel, sp.tank * .3); S.cond = Math.max(S.cond, 35); if (S.job) S.job.left -= 45; stranded = 0; reset(near.z, dir); W.stream(car.z, dir, true); toast('Ditunda ke ' + near.name, `Kos ${rm(cost)}, termasuk minyak kecemasan`);
   }
   function reset(z, dir) { W.dust.reset(); traffic.forEach(a => { a.on = false; a.m.visible = false; }); cow.on = false; cowM.visible = false; placeCar(z, dir); W2.len = model.userData.len; W2.wid = model.userData.wid; traffic.slice(0, 8).forEach(a => spawn(a, true)); }

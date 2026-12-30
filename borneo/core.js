@@ -246,6 +246,13 @@
     return { base, bonus, total: base + bonus, xp: Math.round(20 + job.km * .8 + (cargo > 95 ? 20 : 0)), stars: left < 0 || cargo < 60 ? 1 : cargo < 90 ? 2 : 3 };
   }
 
+  /* Butang bila kereta berhenti. Dalam bandar pemain servis sendiri, kecuali tersadai tanpa duit: trak tunda datang juga supaya tak tersangkut. */
+  function stopKind({ inTown, dest, stranded, money }) {
+    if (inTown && dest) return 'hantar';
+    if (stranded && (!inTown || money < 1)) return 'tunda';
+    return inTown ? 'singgah' : '';
+  }
+
   const KEY = 'jalan-raya-borneo-v1';
   function normalize(r) {
     r = r && typeof r === 'object' ? r : {};
@@ -262,5 +269,5 @@
       set: { sound: r.set?.sound !== false, assist: r.set?.assist !== false, blur: typeof r.set?.blur === 'boolean' ? r.set.blur : !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion:reduce)').matches), quality: ['low', 'auto', 'high'].includes(r.set?.quality) ? r.set.quality : 'auto', cam: r.set?.cam === 1 ? 1 : 0 }
     };
   }
-  return { clamp, lerp, smooth, wrap, hash, noise, fbm, M_PER_KM, ALT, ROUTES, use, within, get route() { return route; }, get SEA() { return SEA; }, get TOWNS() { return TOWNS; }, get KM_MAX() { return KM_MAX; }, get Z_END() { return Z_END; }, get Z_MAX() { return Z_MAX; }, get BRIDGES() { return BRIDGES; }, get LANDMARKS() { return LANDMARKS; }, ALL_MARKS, town, Z_MIN, fogAt, coastal, jobsAt, profile, biome, REGION, roadX, roadY, roadM, roadS, roadHead, lateral, curvature, ROAD_HALF, LANE, VIEW_Z, townFactor, ground, bridgeAt, railAt, edgeLimit, speedLimit, HOLE_CELL, SAFE, holeCluster, potholes, holeHit, VEHICLES, UPGRADES, UP_MAX, FUEL_PRICE, spec, createCar, step, jobs, settle, levelOf, xpFor, KEY, normalize };
+  return { clamp, lerp, smooth, wrap, hash, noise, fbm, M_PER_KM, ALT, ROUTES, use, within, get route() { return route; }, get SEA() { return SEA; }, get TOWNS() { return TOWNS; }, get KM_MAX() { return KM_MAX; }, get Z_END() { return Z_END; }, get Z_MAX() { return Z_MAX; }, get BRIDGES() { return BRIDGES; }, get LANDMARKS() { return LANDMARKS; }, ALL_MARKS, town, Z_MIN, fogAt, coastal, jobsAt, profile, biome, REGION, roadX, roadY, roadM, roadS, roadHead, lateral, curvature, ROAD_HALF, LANE, VIEW_Z, townFactor, ground, bridgeAt, railAt, edgeLimit, speedLimit, HOLE_CELL, SAFE, holeCluster, potholes, holeHit, VEHICLES, UPGRADES, UP_MAX, FUEL_PRICE, spec, createCar, step, jobs, settle, stopKind, levelOf, xpFor, KEY, normalize };
 });

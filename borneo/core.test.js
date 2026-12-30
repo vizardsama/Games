@@ -47,3 +47,13 @@ test('simpanan rosak dipulihkan', () => {
   for (const r of [null, 5, 'x', {}, { money: NaN, owned: ['__proto__', 'kapal'], car: 'kapal', job: { to: 'x' } }, { fuel: 1e9, z: -1e9 }]) { const s = C.normalize(r); assert(s.money >= 0 && s.owned.includes('sedan') && s.car === 'sedan' && s.job === null); assert(s.fuel <= 36); }
   const s = C.normalize({ job: { from: 'kk', to: 'ranau', goods: 'Teh', pay: 1, time: 1, km: 1, fragile: 0, left: 1, cargo: 100 } }); assert.deepStrictEqual(C.normalize(JSON.parse(JSON.stringify(s))), s);
 });
+
+test('pemain tak tersangkut bila berhenti', () => {
+  const s = { inTown: true, dest: false, stranded: false, money: 50 };
+  assert.equal(C.stopKind(s), 'singgah');                                             // termasuk bandar asal kerja
+  assert.equal(C.stopKind({ ...s, stranded: true }), 'singgah');                      // ada duit: servis sendiri
+  assert.equal(C.stopKind({ ...s, stranded: true, money: 0 }), 'tunda');
+  assert.equal(C.stopKind({ ...s, dest: true, stranded: true, money: 0 }), 'hantar'); // upah dulu
+  assert.equal(C.stopKind({ ...s, inTown: false, stranded: true }), 'tunda');
+  assert.equal(C.stopKind({ ...s, inTown: false }), '');
+});
