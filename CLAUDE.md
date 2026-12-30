@@ -25,7 +25,7 @@ Setiap game atau video animasi yang dibuat di sini mesti ada ciri-ciri ini:
 17. Detailed geometry
 18. Volumetric fog
 
-Contoh pelaksanaan: `borneo/fx.js` (bahan, zarah, pasca-proses) dan `borneo/world.js` (instancing, geometri, langit).
+Contoh pelaksanaan: `borneo/fx.js` (bahan, zarah, pasca-proses), `borneo/cars.js` (kenderaan) dan `borneo/world.js` (instancing, geometri, langit).
 
 ## Ujian
 

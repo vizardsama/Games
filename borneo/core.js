@@ -253,6 +253,11 @@
     return inTown ? 'singgah' : '';
   }
 
+  // Masa bingkai rAF boleh lebih awal daripada performance.now(), jadi beza masa tak boleh dibiarkan negatif.
+  const frameTime = (now, last) => clamp((now - last) / 1000, 0, .25);
+  // Bilangan zarah penuh dalam baki terkumpul (0..6), dan baki seterusnya. Tak pernah negatif: pemanggil guna `for (i = n; i--;)`.
+  const burst = due => { due = Math.max(0, due); return [Math.min(6, Math.floor(due)), due % 1]; };
+
   const KEY = 'jalan-raya-borneo-v1';
   function normalize(r) {
     r = r && typeof r === 'object' ? r : {};
@@ -264,10 +269,10 @@
     const j = r.job, town = id => ROUTES[rt].towns.find(t => t.id === id), ok = j && town(j.to) && town(j.from) && [j.pay, j.time, j.km, j.fragile, j.left, j.cargo].every(Number.isFinite);
     return {
       money: num(r.money, 120, 0, 1e9), xp: num(r.xp, 0, 0, 1e9), car, owned, ups, fuel: num(r.fuel, spec(car, ups[car]).tank, 0, spec(car, ups[car]).tank), cond: num(r.cond, 100, 0, 100),
-      route: rt, z: num(r.z, 0, Z_MIN, zMax), dir: r.dir === -1 ? -1 : 1, minutes: num(r.minutes, 405, 0, 1e9), km: num(r.km, 0, 0, 1e9), done: num(r.done, 0, 0, 1e9), played: r.played === true,
+      route: rt, z: num(r.z, 0, Z_MIN, zMax), dir: r.dir === -1 ? -1 : 1, minutes: num(r.minutes, 480, 0, 1e9), km: num(r.km, 0, 0, 1e9), done: num(r.done, 0, 0, 1e9), played: r.played === true,
       seen: (Array.isArray(r.seen) ? r.seen : []).filter(i => ALL_MARKS.some(l => l.id === i)), job: ok ? { ...j, route: rt, goods: String(j.goods).slice(0, 40), urgent: !!j.urgent } : null,
       set: { sound: r.set?.sound !== false, assist: r.set?.assist !== false, blur: typeof r.set?.blur === 'boolean' ? r.set.blur : !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion:reduce)').matches), quality: ['low', 'auto', 'high'].includes(r.set?.quality) ? r.set.quality : 'auto', cam: r.set?.cam === 1 ? 1 : 0 }
     };
   }
-  return { clamp, lerp, smooth, wrap, hash, noise, fbm, M_PER_KM, ALT, ROUTES, use, within, get route() { return route; }, get SEA() { return SEA; }, get TOWNS() { return TOWNS; }, get KM_MAX() { return KM_MAX; }, get Z_END() { return Z_END; }, get Z_MAX() { return Z_MAX; }, get BRIDGES() { return BRIDGES; }, get LANDMARKS() { return LANDMARKS; }, ALL_MARKS, town, Z_MIN, fogAt, coastal, jobsAt, profile, biome, REGION, roadX, roadY, roadM, roadS, roadHead, lateral, curvature, ROAD_HALF, LANE, VIEW_Z, townFactor, ground, bridgeAt, railAt, edgeLimit, speedLimit, HOLE_CELL, SAFE, holeCluster, potholes, holeHit, VEHICLES, UPGRADES, UP_MAX, FUEL_PRICE, spec, createCar, step, jobs, settle, stopKind, levelOf, xpFor, KEY, normalize };
+  return { clamp, lerp, smooth, wrap, hash, noise, fbm, M_PER_KM, ALT, ROUTES, use, within, get route() { return route; }, get SEA() { return SEA; }, get TOWNS() { return TOWNS; }, get KM_MAX() { return KM_MAX; }, get Z_END() { return Z_END; }, get Z_MAX() { return Z_MAX; }, get BRIDGES() { return BRIDGES; }, get LANDMARKS() { return LANDMARKS; }, ALL_MARKS, town, Z_MIN, fogAt, coastal, jobsAt, profile, biome, REGION, roadX, roadY, roadM, roadS, roadHead, lateral, curvature, ROAD_HALF, LANE, VIEW_Z, townFactor, ground, bridgeAt, railAt, edgeLimit, speedLimit, HOLE_CELL, SAFE, holeCluster, potholes, holeHit, VEHICLES, UPGRADES, UP_MAX, FUEL_PRICE, spec, createCar, step, jobs, settle, stopKind, frameTime, burst, levelOf, xpFor, KEY, normalize };
 });
