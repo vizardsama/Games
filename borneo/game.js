@@ -3,7 +3,7 @@
   'use strict';
   const C = Core, $ = id => document.getElementById(id), { clamp, lerp, smooth, wrap } = C;
   let S; try { S = C.normalize(JSON.parse(localStorage.getItem(C.KEY) || 'null')); } catch (_) { S = C.normalize(null); }
-  let W; try { W = World.create($('view')); } catch (e) { $('prof').textContent = 'Peranti ini tak menyokong WebGL, jadi pemandangan 3D tak dapat dibuka.'; $('play').disabled = true; console.error(e); return; }
+  let W; try { W = World.create($('view')); } catch (e) { $('prof').textContent = 'Peranti ini tak menyokong WebGL, jadi pemandangan 3D tak dapat dibuka.'; $('playT').textContent = 'Tak dapat dibuka'; console.error(e); return; }
   const T = W.T, PAINT = { sedan: '#b3261e', van: '#e8ecee', pikap: '#1f5fa8', lori: '#e0a312' };
   const inp = { left: 0, right: 0, gas: 0, brake: 0 };
   let inWorld = false, fog = 0, inFog = false, mode = 'menu', car, sp, model, camH = 0, camP = new T.Vector3(), shake = 0, t = 0, saveT = 0, offers = {}, toastT = 0, fines = {}, holeT = {}, hornT = 0, stranded = 0, reverseCue = false;
@@ -100,7 +100,7 @@
   }
 
   /* Zarah: debu, percikan air, asap tayar, ekzos, daun gugur, kelip-kelip */
-  const due = {}; const every = (k, rate, dt) => { due[k] = (due[k] || 0) + rate * dt; let n = Math.min(6, Math.floor(due[k])); due[k] -= Math.floor(due[k]); return n; }, rr = (a, b) => a + Math.random() * (b - a);
+  const due = {}; const every = (k, rate, dt) => { const [n, rest] = C.burst((due[k] || 0) + rate * dt); due[k] = rest; return n; }, rr = (a, b) => a + Math.random() * (b - a);
   function emit(dt) {
     const D = W.dust, v = Math.abs(car.v), fx = Math.sin(car.h), fz = Math.cos(car.h), y = model.position.y, u = model.userData, P = (s, l, h) => [car.x + fz * s + fx * l, y + h, car.z - fx * s + fz * l], go = ([x, Y, z], o) => D.emit({ x, y: Y, z, vx: 0, vy: 0, vz: 0, ...o }), back = -u.len / 2 + .5, side = () => (Math.random() < .5 ? -1 : 1) * (u.wid / 2 - .15);
     if (car.off && v > 2) for (let i = every('dust', v * 2.6, dt); i--;) go(P(side(), back, .15), { vx: fx * car.v * .25 + rr(-1, 1), vy: rr(.5, 1.7), vz: fz * car.v * .25 + rr(-1, 1), s: .7, grow: 1.9, life: rr(.8, 1.7), a: .34, drag: 1.6, c: [.72, .58, .42] });
@@ -216,7 +216,7 @@
     g.beginPath(); for (let q = -60; q <= 330; q += 8) { const z = car.z + q * (cs >= 0 ? 1 : -1), [x, y] = P(C.roadX(z), z); q === -60 ? g.moveTo(x, y) : g.lineTo(x, y); } g.lineJoin = 'round'; g.strokeStyle = '#fff'; g.lineWidth = 6; g.stroke(); g.fillStyle = '#6b4a2c'; for (const q of C.potholes(car.z - (cs > 0 ? 40 : 280), car.z + (cs > 0 ? 280 : 40))) { const [x, y] = P(C.roadX(q.z) + q.d / Math.cos(C.roadHead(q.z)), q.z); g.fillRect(x - 1.5, y - 1.5, 3, 3); } g.fillStyle = '#ff6b4a'; for (const a of traffic) if (a.on) { const [x, y] = P(a.m.position.x, a.z); g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill(); } if (cow.on) { const [x, y] = P(C.roadX(cow.z), cow.z); g.fillStyle = '#ffcb1f'; g.fillRect(x - 4, y - 4, 8, 8); } g.fillStyle = '#ffcb1f'; g.beginPath(); g.moveTo(w / 2, h * .84 - 9); g.lineTo(w / 2 + 6, h * .84 + 6); g.lineTo(w / 2 - 6, h * .84 + 6); g.fill(); }
 
   /* Menu */
-  function menu() { $('menu').hidden = false; $('hud').hidden = true; text('playT', S.played ? 'Sambung memandu' : 'Mula memandu'); text('prof', S.played ? `Tahap ${C.levelOf(S.xp)} · ${rm(S.money)} · ${S.done} penghantaran · ${Math.round(S.km)} km` : 'Hantar barang, elak lubang, sampai ke Tawau atau Keningau.'); }
+  function menu() { $('menu').hidden = false; $('hud').hidden = true; text('playT', !ready ? 'Memuatkan…' : S.played ? 'Sambung memandu' : 'Mula memandu'); text('prof', S.played ? `Tahap ${C.levelOf(S.xp)} · ${rm(S.money)} · ${S.done} penghantaran · ${Math.round(S.km)} km` : 'Hantar barang, elak lubang, sampai ke Tawau atau Keningau.'); }
   function toMenu() { inWorld = false; mode = 'menu'; fog = 0; traffic.forEach(a => { a.on = false; a.m.visible = false; }); cow.on = false; cowM.visible = false; setRoute('pan'); placeCar(C.VIEW_Z, 1); const th = C.roadHead(car.z); car.x = C.roadX(car.z) + 4.1 / Math.cos(th); car.d = 4.1; pose(0); W.stream(car.z, 1, true); menu(); }
   function play() { S.set.sound && audio(); A?.c.resume?.(); $('menu').hidden = true; $('hud').hidden = false; const fresh = !S.played; S.played = true; setRoute(S.route); reset(S.z, S.dir); inWorld = true; fog = C.fogAt(S.z, S.minutes); W.stream(car.z, S.dir, true); mode = 'drive'; last = performance.now(); if (fresh) { town = C.town('kk'); openTown('kerja'); } else toast('Selamat memandu', S.job ? 'Penghantaran masih berjalan' : 'Berhenti di petak kuning untuk cari kerja'); save(); }
 
@@ -233,13 +233,14 @@
   addEventListener('resize', () => W.resize()); addEventListener('blur', clearInput); document.addEventListener('visibilitychange', () => { if (document.hidden) { clearInput(); if (mode !== 'menu') save(); if (A) A.c.suspend(); } else { last = performance.now(); if (A) A.c.resume(); } }); addEventListener('pagehide', () => { if (mode !== 'menu') save(); });
 
   /* Gelung */
-  let last = performance.now(), acc = 0, slow = 0, fast = 0; const STEP = 1 / 60;
+  let ready = false, last = performance.now(), acc = 0, slow = 0, fast = 0; const STEP = 1 / 60;
   function frame(now) {
-    requestAnimationFrame(frame); const raw = Math.min(.25, (now - last) / 1000), dt = Math.min(.1, raw); last = now;
+    requestAnimationFrame(frame); const raw = C.frameTime(now, last), dt = Math.min(.1, raw); last = now;
     if (mode === 'drive') { acc += dt; let n = 0; while (acc >= STEP && n++ < 8 && mode === 'drive') { drive(STEP); acc -= STEP; } if (acc > STEP) acc = 0; pose(dt); camera(dt); W.stream(car.z, Math.cos(car.h) >= 0 ? 1 : -1); hud(); if ((aT += dt) > .06) { aT = 0; ahead(); }
       if (S.set.quality === 'auto') { if (raw > .03) slow += raw; else slow = Math.max(0, slow - raw * .5); if (slow > 2.5 && W.ratio > .7) { slow = 0; W.setRatio(Math.max(.7, W.ratio * .8)); } else if (slow > 2.5 && W.ease()) slow = 0; } }
     else if (mode === 'menu') { t += dt; menuCam(dt); }
     if (mode !== 'panel') weather(mode === 'menu' ? Math.min(dt, .02) : dt); engine(); if (toastT > 0 && (toastT -= dt) <= 0) $('toast').style.opacity = 0; if (mode !== 'panel') { emit(dt); W.dust.step(dt, t); } W.render(dt, model, S.set.blur && mode === 'drive');
+    if (!ready) { ready = true; for (const id of ['play', 'mGuide', 'mSet']) $(id).disabled = false; menu(); }
   }
   W.quality(S.set.quality); useCar(); toMenu(); requestAnimationFrame(frame);
   if (location.hash === '#ujian') window.__g = { get S() { return S; }, get car() { return car; }, get lights() { return lights; }, get model() { return model; }, get fog() { return fog; }, set fog(v) { fog = v; }, setRoute(r) { setRoute(r); S.route = r; }, get mode() { return mode; }, inp, wx, traffic, cow, W, C, tick(s) { for (let i = 0; i < s * 60 && mode === 'drive'; i++) drive(STEP); pose(0); snapCam(); W.stream(car.z, Math.cos(car.h) >= 0 ? 1 : -1, true); }, go(z, dir, min) { if (min != null) S.minutes = min; reset(z, dir || 1); W.stream(z, dir || 1, true); } };

@@ -57,3 +57,8 @@ test('pemain tak tersangkut bila berhenti', () => {
   assert.equal(C.stopKind({ ...s, inTown: false, stranded: true }), 'tunda');
   assert.equal(C.stopKind({ ...s, inTown: false }), '');
 });
+
+test('masa bingkai undur tak hasilkan gelung tanpa henti', () => {
+  assert.equal(C.frameTime(100, 100.6), 0); assert.equal(C.frameTime(9000, 0), .25); assert.equal(C.frameTime(116, 100), .016);
+  assert.deepEqual(C.burst(-.003), [0, 0]); assert.deepEqual(C.burst(2.5), [2, .5]); assert.deepEqual(C.burst(99), [6, 0]);
+});
