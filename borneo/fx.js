@@ -5,10 +5,13 @@
 
   /* ---------- Noise prosedur berulang dan tekstur PBR ----------
      Setiap set ada dua tekstur: A = albedo RGB + AO, B = normal XY + roughness + ketinggian. */
-  const ph = (x, y, p, s) => hash(((x % p) + p) % p + s * 17.3, ((y % p) + p) % p + s * 5.1);
-  function pnoise(x, y, p, s) { const X = Math.floor(x), Y = Math.floor(y), a = smooth(x - X), b = smooth(y - Y); return lerp(lerp(ph(X, Y, p, s), ph(X + 1, Y, p, s), a), lerp(ph(X, Y + 1, p, s), ph(X + 1, Y + 1, p, s), a), b); }
+  // Nilai rawak kekisi disimpan dalam jadual: jauh lebih laju daripada mengira hash untuk setiap piksel.
+  const tables = new Map();
+  function lattice(p, s) { const k = p * 1000 + s; let t = tables.get(k); if (!t) { t = new Float64Array(p * p); for (let y = 0; y < p; y++) for (let x = 0; x < p; x++) t[y * p + x] = hash(x + s * 17.3, y + s * 5.1); tables.set(k, t); } return t; }
+  const wrap = (a, p) => { a %= p; return a < 0 ? a + p : a; };
+  function pnoise(x, y, p, s) { const t = lattice(p, s), X = Math.floor(x), Y = Math.floor(y), a = smooth(x - X), b = smooth(y - Y), x0 = wrap(X, p), x1 = x0 + 1 === p ? 0 : x0 + 1, y0 = wrap(Y, p) * p, y1 = y0 + p === p * p ? 0 : y0 + p; return lerp(lerp(t[y0 + x0], t[y0 + x1], a), lerp(t[y1 + x0], t[y1 + x1], a), b); }
   function pfbm(u, v, p, s, o = 4) { let a = .5, r = 0, n = 0; for (let i = 0; i < o; i++) { r += a * pnoise(u * p, v * p, p, s + i); n += a; a *= .5; p *= 2; } return r / n; }
-  function cells(u, v, p, s) { const x = u * p, y = v * p, X = Math.floor(x), Y = Math.floor(y); let d = 9, id = 0; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const q = Math.hypot(X + i + ph(X + i, Y + j, p, s) - x, Y + j + ph(X + i, Y + j, p, s + 3) - y); if (q < d) { d = q; id = ph(X + i, Y + j, p, s + 7); } } return [d, id]; }
+  function cells(u, v, p, s) { const A = lattice(p, s), B = lattice(p, s + 3), I = lattice(p, s + 7), x = u * p, y = v * p, X = Math.floor(x), Y = Math.floor(y); let d = 99, id = 0; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const k = wrap(Y + j, p) * p + wrap(X + i, p), dx = X + i + A[k] - x, dy = Y + j + B[k] - y, q = dx * dx + dy * dy; if (q < d) { d = q; id = I[k]; } } return [Math.sqrt(d), id]; }
   function texture(data, N) { const t = new T.DataTexture(data, N, N, T.RGBAFormat); t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t; }
   function makeSet(N, depth, fn) {
     const H = new Float32Array(N * N), A = new Uint8Array(N * N * 4), B = new Uint8Array(N * N * 4), px = [];
@@ -22,16 +25,21 @@
     }
     return { A: texture(A, N), B: texture(B, N) };
   }
-  function textures() {
-    const asphalt = makeSet(256, 3, (u, v) => { const [d, id] = cells(u, v, 44, 1), f = pfbm(u, v, 4, 2), k = Math.abs(pfbm(u, v, 3, 9, 5) - .5), crack = (1 - smooth(k / .007)) * smooth((pfbm(u, v, 2, 77) - .5) * 9); return { h: (1 - d) * .55 + f * .3 - crack * .25, a: (.72 + id * .42 + f * .25) * (1 - crack * .55), r: .74 + id * .16 + crack * .1 }; });
-    const grass = makeSet(256, 3.2, (u, v) => { const f = pfbm(u + pfbm(u, v, 4, 3) * .12, v, 24, 4, 3), g = pfbm(u, v, 5, 6); return { h: f, a: .5 + f * .75 + g * .28, c: [1 + (g - .5) * .35, 1, .9], r: .86 + f * .12 }; });
-    const rock = makeSet(256, 4.5, (u, v) => { const f = pfbm(u, v, 5, 11, 6), [d, id] = cells(u, v, 14, 12); return { h: f * .7 + (1 - d) * .3, a: .6 + f * .65 + id * .16, c: [1.03, 1, .95], r: .78 + f * .2 }; });
-    const plaster = makeSet(256, 1.6, (u, v) => { const f = pfbm(u, v, 10, 21, 5), s = pfbm(u * 1, v, 3, 25, 3); return { h: f, a: .86 + f * .16 + (s - .5) * .24, r: .7 + f * .24 }; });
-    const leaf = makeSet(256, 3.4, (u, v) => { const [d, id] = cells(u, v, 20, 31), f = pfbm(u, v, 8, 33); return { h: (1 - d) * .8 + f * .2, a: .56 + id * .45 + f * .3, c: [1 + (id - .5) * .3, 1, .85], r: .52 + d * .35 }; });
-    const water = makeSet(256, 2.2, (u, v) => { const f = 1 - Math.abs(pfbm(u, v, 6, 41, 4) - .5) * 2; return { h: f, a: 1, r: .06 }; });
-    const nd = new Uint8Array(256 * 256 * 4); for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) { const i = (y * 256 + x) * 4; nd[i] = pfbm(x / 256, y / 256, 4, 51, 5) * 255; nd[i + 1] = pfbm(x / 256, y / 256, 8, 57, 4) * 255; nd[i + 2] = pfbm(x / 256, y / 256, 16, 61, 3) * 255; nd[i + 3] = 255; }
-    return { asphalt, grass, rock, plaster, leaf, water, noise: texture(nd, 256) };
-  }
+  const recipes = {
+    asphalt: () => makeSet(256, 3, (u, v) => { const [d, id] = cells(u, v, 44, 1), f = pfbm(u, v, 4, 2), k = Math.abs(pfbm(u, v, 3, 9, 5) - .5), crack = (1 - smooth(k / .007)) * smooth((pfbm(u, v, 2, 77) - .5) * 9); return { h: (1 - d) * .55 + f * .3 - crack * .25, a: (.72 + id * .42 + f * .25) * (1 - crack * .55), r: .74 + id * .16 + crack * .1 }; }),
+    grass: () => makeSet(256, 3.2, (u, v) => { const f = pfbm(u + pfbm(u, v, 4, 3) * .12, v, 24, 4, 3), g = pfbm(u, v, 5, 6); return { h: f, a: .5 + f * .75 + g * .28, c: [1 + (g - .5) * .35, 1, .9], r: .86 + f * .12 }; }),
+    rock: () => makeSet(256, 4.5, (u, v) => { const f = pfbm(u, v, 5, 11, 6), [d, id] = cells(u, v, 14, 12); return { h: f * .7 + (1 - d) * .3, a: .6 + f * .65 + id * .16, c: [1.03, 1, .95], r: .78 + f * .2 }; }),
+    plaster: () => makeSet(256, 1.6, (u, v) => { const f = pfbm(u, v, 10, 21, 5), s = pfbm(u * 1, v, 3, 25, 3); return { h: f, a: .86 + f * .16 + (s - .5) * .24, r: .7 + f * .24 }; }),
+    leaf: () => makeSet(256, 3.4, (u, v) => { const [d, id] = cells(u, v, 20, 31), f = pfbm(u, v, 8, 33); return { h: (1 - d) * .8 + f * .2, a: .56 + id * .45 + f * .3, c: [1 + (id - .5) * .3, 1, .85], r: .52 + d * .35 }; }),
+    water: () => makeSet(256, 2.2, (u, v) => { const f = 1 - Math.abs(pfbm(u, v, 6, 41, 4) - .5) * 2; return { h: f, a: 1, r: .06 }; }),
+    noise: () => { const nd = new Uint8Array(256 * 256 * 4); for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) { const i = (y * 256 + x) * 4; nd[i] = pfbm(x / 256, y / 256, 4, 51, 5) * 255; nd[i + 1] = pfbm(x / 256, y / 256, 8, 57, 4) * 255; nd[i + 2] = pfbm(x / 256, y / 256, 16, 61, 3) * 255; nd[i + 3] = 255; }
+      return texture(nd, 256); }
+  };
+  const made = {};
+  function textures() { for (const k in recipes) made[k] ||= recipes[k](); tables.clear(); return made; }
+  // Versi berperingkat: beri browser peluang melukis bar kemajuan di antara tekstur.
+  const pause = () => new Promise(r => setTimeout(r, 0));
+  async function prepare(onStep) { const ks = Object.keys(recipes); for (let i = 0; i < ks.length; i++) { onStep(i / ks.length); await pause(); made[ks[i]] ||= recipes[ks[i]](); } onStep(1); await pause(); }
   // Gugusan daun beralpha; sudut kiri bawah legap untuk bahagian bukan daun.
   function leafCard() {
     const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); let n = 0; const r = () => hash(++n * 1.7, 4.2);
@@ -210,7 +218,7 @@
       u.uExp.value = f.exposure; u.uFog.value = f.fog; u.uSat.value = f.grade.sat; u.uCon.value = f.grade.con; u.uLo.value.copy(f.grade.lo); u.uHi.value.copy(f.grade.hi); u.uAsp.value = asp; run(fin, null);
       prevVP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); cut = false; R.shadowMap.autoUpdate = auto;
     }
-    return { size, render, free, cut() { cut = true; }, get rt() { return rt; } };
+    return { size, render, free, warm() { for (const m of [tier.ao && ao, tier.vol && vol, blur, comp, down, up, fin]) if (m) { quad.material = m; R.setRenderTarget(m === fin ? null : rt.comp); R.compile(scene, cam); } R.setRenderTarget(null); }, cut() { cut = true; }, get rt() { return rt; } };
   }
 
   /* ---------- Pantulan satah ---------- */
@@ -228,5 +236,5 @@
       off() { G.tRefl.value = black; }
     };
   }
-  root.FX = { G, textures, leafCard, softShadows, pbr, particles, post, mirror };
+  root.FX = { G, prepare, pause, textures, leafCard, softShadows, pbr, particles, post, mirror };
 })(window);

@@ -148,6 +148,7 @@
     // Langit HDR prosedur dipanggang jadi peta persekitaran (PMREM) untuk cahaya dan pantulan PBR.
     const envScene = new T.Scene(), envMat = sky.material.clone(); envMat.uniforms = skyU; envMat.defines = { ENVSKY: 1 }; const envSky = new T.Mesh(new T.SphereGeometry(50, 32, 20), envMat); envScene.add(envSky); const pmrem = new T.PMREMGenerator(R); let envRT = null, envKey = null;
     function environment(hour, w, fog) { const k = [hour, w.cloud * 3, w.rain * 2, fog * 2]; if (envKey && k.every((v, i) => Math.abs(v - envKey[i]) < .4)) return; envKey = k; const old = envRT; envRT = pmrem.fromScene(envScene, .02, .1, 100); scene.environment = envRT.texture; old?.dispose(); }
+    R.debug.checkShaderErrors = location.hash === '#ujian';
     const TX = FX.textures(), leafMap = FX.leafCard(), G = FX.G; G.tNoise.value = TX.noise; const rRoad = { value: 0 }, rRiver = { value: 0 }, rSea = { value: 0 };
 
     // Laut dan Gunung Kinabalu
@@ -334,7 +335,15 @@
       air.dt = dt; air.car = model; air.motion = motion; model.updateMatrixWorld(); reflect(model.position); sky.position.copy(cam.position);
       if (Q.post) chain.render(scene, cam, air); else { R.toneMappingExposure = air.exposure; R.setRenderTarget(null); R.render(scene, cam); }
     }
-    return { clear, T, R, scene, cam, lamp, M, GEO, G, air, dust, stream, build, atmosphere, raining, resize, quality, ease, cut: chain.cut, setRatio(r) { ratio = r; resize(); }, get ratio() { return ratio; }, get Q() { return Q; }, set Q(v) { Q = v; resize(); }, carModel, chunks, col, render };
+    // Compile semua shader serentak di latar, kemudian tunggu GPU siap sebelum bingkai pertama.
+    async function warm(onStep) {
+      const gl = R.getContext(), ext = gl.getExtension('KHR_parallel_shader_compile'); cam.updateMatrixWorld();
+      const town = Math.floor(C.TOWNS[0].z / CH), extra = !chunks.has(town); if (extra) chunks.set(town, build(town)); // bandar sekali, supaya tak tersentak kemudian
+      R.setRenderTarget(Q.post ? chain.rt.main : null); R.compile(scene, cam); R.setRenderTarget(null); if (extra) drop(town); if (Q.post) chain.warm();
+      const ps = R.info.programs.map(p => p.program), end = performance.now() + 15000; if (!ext) return;
+      for (;;) { const n = ps.filter(p => gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR)).length; onStep(n / ps.length); if (n === ps.length || performance.now() > end) return; await new Promise(r => setTimeout(r, 40)); }
+    }
+    return { warm, clear, T, R, scene, cam, lamp, M, GEO, G, air, dust, stream, build, atmosphere, raining, resize, quality, ease, cut: chain.cut, setRatio(r) { ratio = r; resize(); }, get ratio() { return ratio; }, get Q() { return Q; }, set Q(v) { Q = v; resize(); }, carModel, chunks, col, render };
   }
   root.World = { create };
 })(window);

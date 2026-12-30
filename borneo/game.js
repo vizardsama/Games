@@ -1,8 +1,12 @@
 /* Jalan Raya Borneo: gelung permainan, trafik, UI dan bunyi. */
-(function () {
+(async function () {
   'use strict';
   const C = Core, $ = id => document.getElementById(id), { clamp, lerp, smooth, wrap } = C;
   let S; try { S = C.normalize(JSON.parse(localStorage.getItem(C.KEY) || 'null')); } catch (_) { S = C.normalize(null); }
+  // Muat berperingkat dengan bar kemajuan; font luar ditunggu paling lama 1.5 saat sahaja.
+  const load = p => { $('loadB').style.transform = `scaleX(${p})`; };
+  const fonts = Promise.race([Promise.all(['700', '900'].map(w => document.fonts.load(w + ' 40px Overpass'))).catch(() => 0), new Promise(r => setTimeout(r, 1500))]);
+  await FX.prepare(p => load(p * .5)); await fonts;
   let W; try { W = World.create($('view')); } catch (e) { $('prof').textContent = 'Peranti ini tak menyokong WebGL, jadi pemandangan 3D tak dapat dibuka.'; $('play').disabled = true; console.error(e); return; }
   const T = W.T, PAINT = { sedan: '#b3261e', van: '#e8ecee', pikap: '#1f5fa8', lori: '#e0a312' };
   const inp = { left: 0, right: 0, gas: 0, brake: 0 };
@@ -240,6 +244,8 @@
     else if (mode === 'menu') { t += dt; menuCam(dt); }
     if (mode !== 'panel') weather(mode === 'menu' ? Math.min(dt, .02) : dt); engine(); if (toastT > 0 && (toastT -= dt) <= 0) $('toast').style.opacity = 0; if (mode !== 'panel') { emit(dt); W.dust.step(dt, t); } W.render(dt, model, S.set.blur && mode === 'drive');
   }
-  W.quality(S.set.quality); useCar(); toMenu(); requestAnimationFrame(frame);
+  load(.6); await FX.pause(); W.quality(S.set.quality); useCar(); toMenu(); weather(.02); load(.7); await FX.pause();
+  await W.warm(p => load(.7 + p * .3)).catch(e => console.error(e));
+  document.body.classList.remove('loading'); for (const k of ['play', 'mGuide', 'mSet']) $(k).disabled = false; last = performance.now(); requestAnimationFrame(frame);
   if (location.hash === '#ujian') window.__g = { get S() { return S; }, get car() { return car; }, get lights() { return lights; }, get model() { return model; }, get fog() { return fog; }, set fog(v) { fog = v; }, setRoute(r) { setRoute(r); S.route = r; }, get mode() { return mode; }, inp, wx, traffic, cow, W, C, tick(s) { for (let i = 0; i < s * 60 && mode === 'drive'; i++) drive(STEP); pose(0); snapCam(); W.stream(car.z, Math.cos(car.h) >= 0 ? 1 : -1, true); }, go(z, dir, min) { if (min != null) S.minutes = min; reset(z, dir || 1); W.stream(z, dir || 1, true); } };
 })();

@@ -3,14 +3,15 @@
 <title>Jalan Raya Borneo</title>
 <meta name="claude:search" content="Game memandu 3D di Sabah, dari Kota Kinabalu merentas Kundasang, Ranau, Telupid dan Lahad Datu ke Tawau, atau merentas Banjaran Crocker ke Keningau. Pemain hantar barang antara bandar, elak lubang jalan, kabus tebal dan kerbau, isi minyak serta naik taraf kenderaan. Low-poly 3D driving and delivery game, seperti simulator lori ringan.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0a3f8f">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@500;700;900&display=swap">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><script>{const l=document.createElement("link");l.rel="stylesheet";l.href="https://fonts.googleapis.com/css2?family=Overpass:wght@500;700;900&display=swap";l.onload=()=>document.fonts.load("900 40px Overpass");document.head.append(l)}</script>
 <style>
 :root{color-scheme:dark;--sign:#0a4aa3;--deep:#062a61;--yel:#ffcb1f;--ink:#fff;--soft:#cfe0fb;--tar:#1c2126;--bad:#ff6b4a;--ok:#6fdc8c}
 *{box-sizing:border-box;min-width:0}html,body{margin:0;height:100%;overflow:hidden;background:#8fb7d6;font:500 16px/1.45 Overpass,"Segoe UI",system-ui,sans-serif;color:var(--ink)}
 button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 button:focus-visible{outline:3px solid var(--yel);outline-offset:3px}button:disabled{opacity:.45;cursor:default}
 h1,h2,h3,p{margin:0}[hidden]{display:none!important}
-#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#load{height:8px;border-radius:9px;background:#0006;overflow:hidden;margin-top:14px;display:none}#load i{display:block;height:100%;background:var(--yel);transform-origin:left;transform:scaleX(0);transition:transform .2s}.loading #load{display:block}
+#view{background:linear-gradient(#2f6fb0,#9cc3df 55%,#4c6b46 56%,#2c3a33);position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 .sign{background:var(--sign);border:3px solid #fff;border-radius:12px;box-shadow:0 0 0 3px var(--sign),0 10px 30px #0004}
 /* menu */
 #menu{position:fixed;inset:0;display:flex;align-items:center;overflow:auto;padding:max(20px,env(safe-area-inset-top)) max(clamp(18px,6vw,84px),env(safe-area-inset-left)) max(20px,env(safe-area-inset-bottom));background:linear-gradient(90deg,#06224d99,#06224d33 55%,transparent)}
@@ -57,12 +58,13 @@ h1,h2,h3,p{margin:0}[hidden]{display:none!important}
 @media(max-width:560px){.top{flex-direction:column-reverse}.right{display:contents}.btns{order:3}.chip{order:2;position:absolute;right:max(14px,env(safe-area-inset-right));margin-top:7px;top:max(12px,env(safe-area-inset-top));font-size:14px;padding:6px 9px}#ahead{position:absolute;top:calc(max(12px,env(safe-area-inset-top)) + 54px);right:14px}#trip{width:calc(100vw - 130px)}#toast{top:27%}#tabs button{font-size:14px;padding:4px}}
 @media(max-width:380px){.pad button{width:70px}.btns button{padding:6px 8px;font-size:14px}}
 @media(max-height:460px){#card header{padding:8px 20px}#body{padding-block:8px;max-height:calc(100dvh - 160px)}.gantry{padding:12px 20px 10px}.gantry h1{font-size:34px}.gantry p{margin-top:6px;padding-top:6px}.go{min-height:52px;margin-top:12px}#toast{top:30%;font-size:20px}}
-</style></head><body>
+</style></head><body class="loading">
 <canvas id="view" aria-label="Pemandangan jalan raya Sabah dari belakang kenderaan"></canvas>
 <section id="menu"><div>
  <div class="gantry sign"><h1>Jalan Raya Borneo</h1><p><span>Kota Kinabalu ke Tawau dan Keningau</span></p></div>
- <button class="go" id="play"><span id="playT">Mula memandu</span><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 4l14 8-14 8z"/></svg></button>
- <div class="row"><button class="plain" id="mGuide">Panduan</button><button class="plain" id="mSet">Tetapan</button></div>
+ <button class="go" id="play" disabled><span id="playT">Memuatkan</span><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 4l14 8-14 8z"/></svg></button>
+ <div id="load" role="progressbar" aria-label="Memuatkan game"><i id="loadB"></i></div>
+ <div class="row"><button class="plain" id="mGuide" disabled>Panduan</button><button class="plain" id="mSet" disabled>Tetapan</button></div>
  <p class="prof" id="prof"></p></div></section>
 <section id="hud" hidden>
  <div class="top"><div><div id="trip" class="sign"><b id="tTo"></b><div class="l"><span id="tKm"></span><span id="tTime"></span></div><div class="bar" id="tBarW"><i id="tBar"></i></div></div></div>
